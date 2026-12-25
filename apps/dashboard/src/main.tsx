@@ -1,3 +1,4 @@
+import gifts from "../../../config/gifts.json";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -5,7 +6,28 @@ const API = "http://127.0.0.1:3000/api";
 const GAME_PREVIEW_URL = "http://127.0.0.1:5173/?preview=1";
 const OBS_URL = "http://127.0.0.1:5173/?obs=1";
 
+const playbackLabels = {
+  queued: "Đang chờ", playing: "Đang phát", completed: "Hết lượt",
+  missed: "Chưa trình diễn", failed: "Lỗi video",
+};
+interface GiftRow {
+  id: string;
+  sentAt?: number;
+  playback: keyof typeof playbackLabels;
+  name: string;
+  gift: string;
+  count: number;
+}
+
 interface StatusData {
+  enabled: boolean;
+  volume: number;
+  limited: number;
+  pending: number;
+  overflow: number;
+  history: GiftRow[];
+  missed: GiftRow[];
+  outstanding: number;
   fps: number;
   memoryMb: number;
   simStatus: { connected: boolean; message: string };
@@ -13,6 +35,7 @@ interface StatusData {
   overlayMockUi: boolean;
   snapshotStats: {
     activeDragons: number;
+    totalProfiles: number;
     highlightedCount: number;
     detailedCount: number;
     compactCount: number;
@@ -39,6 +62,22 @@ interface StatusData {
 }
 
 function App() {
+  const [missedOnly, setMissedOnly] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const refreshId = useRef(0);
+  const [notice, setNotice] = useState("");
+  async function control(route: string, body: object, success: string) {
+    try {
+      const res = await fetch(API + "/control/" + route, {
+        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body),
+      });
+      if (!res.ok || !(await res.json()).ok) throw Error();
+      setNotice(success);
+      await fetchStatus();
+    } catch {
+      setNotice("Chưa thực hiện được. Kiểm tra máy chủ, chế độ tạm dừng và hàng đợi.");
+    }
+  }
   const [status, setStatus] = useState<StatusData | null>(null);
   const [overlay, setOverlay] = useState(false);
   const [mockUi, setMockUi] = useState(true);
@@ -47,16 +86,19 @@ function App() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const fetchStatus = async () => {
+    const id = ++refreshId.current;
     try {
-      const res = await fetch(`${API}/status`);
+      const res = await fetch(`${API}/status?offset=${offset}`);
       if (res.ok) {
         const data = (await res.json()) as StatusData;
+        if (id !== refreshId.current) return;
+        if (offset > 0 && offset >= data.outstanding) setOffset(Math.max(0, offset - 20));
         setStatus(data);
         setOverlay(data.overlayEnabled);
         setMockUi(data.overlayMockUi);
       }
     } catch {
-      setStatus(null);
+      if (id === refreshId.current) setStatus(null);
     }
   };
 
@@ -64,7 +106,7 @@ function App() {
     fetchStatus();
     const t = setInterval(fetchStatus, 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [offset]);
 
   const toggleOverlay = async (nextOverlay: boolean, nextMock = mockUi) => {
     setOverlay(nextOverlay);
@@ -170,8 +212,8 @@ function App() {
           <Card label="FPS Game" value={`${status?.fps ?? "--"}`} />
           <Card label="RAM Server" value={`${status?.memoryMb ?? "--"} MB`} />
           <Card
-            label="Rồng hoạt động"
-            value={`${status?.snapshotStats.activeDragons ?? "--"} (${status?.snapshotStats.highlightedCount ?? 0} nổi bật)`}
+            label="Rồng trên sân / Hồ sơ"
+            value={`${status?.snapshotStats.activeDragons ?? "--"} / ${status?.snapshotStats.totalProfiles ?? 0}`}
           />
           <Card
             label="Chu kỳ / Giai đoạn"
@@ -206,6 +248,61 @@ function App() {
             <p>Bình luận nhận được {status.tikfinity.comments} · Quà {status.tikfinity.gifts} · ID quà gần nhất {status.tikfinity.lastGiftId || "—"}</p>
           </Section>
         )}
+        {status && <Section title="An toàn phát sóng">
+          <div style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center"}}>
+            <button style={btnStyle(status.enabled ? "#be123c" : "#047857")}
+              onClick={() => control("spotlight/toggle", {enabled:!status.enabled},
+                status.enabled ? "Đã dừng trình diễn và xóa hàng chờ. Vẫn ghi nhận quà." : "Đã bật trình diễn.")}>
+              {status.enabled ? "Dừng hiệu ứng và xóa hàng chờ" : "Bật lại hiệu ứng"}
+            </button>
+            <label>Âm lượng {Math.round(status.volume*100)}%
+              <input type="range" min="0" max="100" step="5" value={Math.round(status.volume*100)}
+                onChange={e => {
+                  const volume = Number(e.target.value)/100;
+                  setStatus({...status,volume});
+                  void control("volume",{volume},"Đã cập nhật âm lượng.");
+                }}/>
+            </label>
+            {!status.isTestMode && <button style={btnStyle("#0369a1")}
+              onClick={() => control("backup",{},"Đã sao lưu vào data/backup.db")}>Sao lưu</button>}
+          </div>
+          <p style={{color:"#94a3b8",fontSize:13}}>Quà giữ khi tạm dừng {status.pending} · Quà quá tải chỉ hiện cảm ơn {status.overflow} · Lệnh bị giới hạn {status.limited}</p>
+          <div role="status" style={{color:"#fcd34d"}}>{notice}</div>
+        </Section>}
+        {status && <Section title="Điều phối quà tặng">
+          <div style={{display:"flex", gap:8, marginBottom:12}}>
+            <button onClick={() => setMissedOnly(false)} style={btnStyle(missedOnly ? "#334155" : "#0369a1")}>
+              Gần đây ({status.history.length})
+            </button>
+            <button onClick={() => setMissedOnly(true)} style={btnStyle(missedOnly ? "#92400e" : "#334155")}>
+              Cần xử lý ({status.outstanding})
+            </button>
+          </div>
+          <small style={{color:"#a7b8d1"}}>Phát lại chỉ chiếu hiệu ứng. XP và vật phẩm giữ nguyên.</small>
+          <div style={{maxHeight:300,overflow:"auto"}}>
+            {(missedOnly ? status.missed : status.history).map(r => {
+              const busy = r.playback === "queued" || r.playback === "playing";
+              const alert = r.playback === "missed" || r.playback === "failed";
+              return <div key={r.id} style={{display:"grid",gridTemplateColumns:"1fr auto auto",gap:12,
+                alignItems:"center",padding:"10px 0",borderBottom:"1px solid #253248"}}>
+                <span><b>{r.name}</b> · {r.gift} × {r.count}<br/>
+                  <small style={{color:"#94a3b8"}}>{r.sentAt && new Date(r.sentAt).toLocaleString("vi-VN")}</small>
+                </span>
+                <span style={{color:alert ? "#fbbf24" : busy ? "#67e8f9" : "#a7b8d1"}}>{playbackLabels[r.playback]}</span>
+                <button style={{...btnStyle("#334155"),opacity:busy ? .45 : 1}}
+                  disabled={status.isPaused || !status.enabled || busy}
+                  onClick={() => control("replay",{id:r.id},"Đã xếp lịch phát lại.")}>Phát lại</button>
+              </div>;
+            })}
+            {(missedOnly ? status.outstanding : status.history.length) === 0 &&
+              <p>{missedOnly ? "Không có quà cần xử lý." : "Chưa nhận quà."}</p>}
+          </div>
+          {missedOnly && status.outstanding > 20 && <div style={{display:"flex",gap:12,alignItems:"center",marginTop:8}}>
+            <button disabled={!offset} onClick={() => setOffset(offset-20)} style={btnStyle("#334155")}>Trước</button>
+            <span>{offset+1}–{Math.min(offset+20,status.outstanding)} / {status.outstanding}</span>
+            <button disabled={offset+20>=status.outstanding} onClick={() => setOffset(offset+20)} style={btnStyle("#334155")}>Sau</button>
+          </div>}
+        </Section>}
         {/* Playback & Weather */}
         <Section title="Điều khiển thế giới">
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -258,8 +355,8 @@ function App() {
           </div>
         </Section>
 
-        {/* Gift Spotlight Simulator */}
-        <Section title="Thử nghiệm Quà tặng & Spotlight Cá nhân (4 bậc A–D)">
+        </>}
+        <Section title="Quà tặng · Hình ảnh và âm thanh">
           <div style={{ marginBottom: 10, fontSize: 13, color: "#cbd5e1", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span>
               Đang spotlight:{" "}
@@ -277,31 +374,17 @@ function App() {
               </button>
             )}
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button onClick={() => sendGift("Rose", 1, 1)} style={btnStyle("#ec4899")}>
-              Bậc A: Rose (1 Xu)
-            </button>
-            <button onClick={() => sendGift("Finger Heart", 5, 1)} style={btnStyle("#f472b6")}>
-              Bậc A: Finger Heart (5 Xu)
-            </button>
-            <button onClick={() => sendGift("Perfume", 20, 1)} style={btnStyle("#0ea5e9")}>
-              Bậc B: Perfume (20 Xu)
-            </button>
-            <button onClick={() => sendGift("Hand Heart", 100, 1)} style={btnStyle("#0284c7")}>
-              Bậc B: Hand Heart (100 Xu)
-            </button>
-            <button onClick={() => sendGift("Galaxy", 1000, 1)} style={btnStyle("#9333ea")}>
-              Bậc C: Galaxy (1000 Xu)
-            </button>
-            <button onClick={() => sendGift("Lion", 29999, 1)} style={btnStyle("#eab308", "#0f172a")}>
-              Bậc D: Lion (29.999 Xu)
-            </button>
-            <button onClick={() => sendGift("Quà Lạ Chưa Map", 0, 1)} style={btnStyle("#475569")}>
-              Test Fallback (Chưa map)
-            </button>
-          </div>
+          {gifts.giftMappings.map(item => (
+            <div key={item.giftKey} style={{display:"grid", gridTemplateColumns:"1fr 2fr auto", alignItems:"center", gap:10, padding:"10px 0", borderTop:"1px solid #334155", fontSize:14}}>
+              <span>{item.presentation.icon} <b>{item.aliases[0]}</b><br/>{item.expectedCoins.toLocaleString("vi-VN")} xu</span>
+              <span>{item.presentation.label}<br/>
+                <small style={{color:"#a5dafa"}}>{item.videoUrl ? "Video 7 giây · vỗ cánh và gầm" : "Hiệu ứng trên sân"} · Bậc {item.tier}</small>
+              </span>
+              {status?.isTestMode && <button style={btnStyle("#475569")} onClick={() => sendGift(item.aliases[0], item.expectedCoins, 1)}>Thử</button>}
+            </div>
+          ))}
+          {status?.isTestMode && <button onClick={() => sendGift("Quà Lạ Chưa Map", 0, 1)} style={btnStyle("#475569")}>Thử quà khác</button>}
         </Section>
-        </>}
       </div>
     </div>
   );

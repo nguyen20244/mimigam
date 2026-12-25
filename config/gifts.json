@@ -4,6 +4,7 @@
   "giftMappings": [
     {
       "giftKey": "rose",
+      "presentation": { "label": "Hoa hồng bay · chuông trong", "icon": "🌹", "hue": 0 },
       "tiktokIds": ["5655"],
       "aliases": ["Rose", "Hoa hồng", "Hoa hong"],
       "expectedCoins": 1,
@@ -15,6 +16,7 @@
     },
     {
       "giftKey": "finger_heart",
+      "presentation": { "label": "Tim hồng · hai tiếng bật", "icon": "💕", "hue": 0 },
       "tiktokIds": ["5487"],
       "aliases": ["Finger Heart", "Trái tim bằng tay"],
       "expectedCoins": 5,
@@ -26,6 +28,7 @@
     },
     {
       "giftKey": "perfume",
+      "presentation": { "label": "Ánh sao · xịt nước hoa", "icon": "✨", "hue": 0 },
       "tiktokIds": ["5658"],
       "aliases": ["Perfume", "Nước hoa"],
       "expectedCoins": 20,
@@ -37,6 +40,7 @@
     },
     {
       "giftKey": "doughnut",
+      "presentation": { "label": "Bánh xoay · tiếng nảy", "icon": "🍩", "hue": 0 },
       "tiktokIds": ["5879"],
       "aliases": ["Doughnut", "Bánh donut"],
       "expectedCoins": 30,
@@ -48,6 +52,7 @@
     },
     {
       "giftKey": "hand_heart",
+      "presentation": { "label": "Tim đỏ · nhịp tim", "icon": "❤️", "hue": 0 },
       "tiktokIds": ["5660", "6968"],
       "aliases": ["Hand Heart", "Tim tay"],
       "expectedCoins": 100,
@@ -59,11 +64,12 @@
     },
     {
       "giftKey": "money_gun",
+      "presentation": { "label": "Rồng vàng · xu leng keng", "icon": "🪙", "hue": 0 },
       "tiktokIds": ["7168"],
       "aliases": ["Money Gun", "Súng bắn tiền"],
       "expectedCoins": 500,
       "tier": "C",
-      "videoUrl": "/effects/galaxy.webm",
+      "videoUrl": "/effects/treasure.webm",
       "effect": "stage_fireworks",
       "personalXp": 60,
       "spotlightSeconds": 12,
@@ -71,6 +77,7 @@
     },
     {
       "giftKey": "galaxy",
+      "presentation": { "label": "Rồng băng · tinh thể ngân", "icon": "❄️", "hue": 0 },
       "tiktokIds": ["11046"],
       "aliases": ["Galaxy", "Ngân hà"],
       "expectedCoins": 1000,
@@ -83,11 +90,12 @@
     },
     {
       "giftKey": "whale_diving",
+      "presentation": { "label": "Rồng biển · sóng và tiếng cá voi", "icon": "💧", "hue": 0 },
       "tiktokIds": ["6820"],
       "aliases": ["Whale Diving", "Cá voi lặn"],
       "expectedCoins": 2150,
       "tier": "C",
-      "videoUrl": "/effects/galaxy.webm",
+      "videoUrl": "/effects/ocean.webm",
       "effect": "sky_glide",
       "personalXp": 180,
       "spotlightSeconds": 16,
@@ -95,6 +103,7 @@
     },
     {
       "giftKey": "lion",
+      "presentation": { "label": "Rồng lửa · gầm trầm và lửa cháy", "icon": "🔥", "hue": 0 },
       "tiktokIds": ["6369"],
       "aliases": ["Lion", "Sư tử"],
       "expectedCoins": 29999,
@@ -107,11 +116,12 @@
     },
     {
       "giftKey": "tiktok_universe",
+      "presentation": { "label": "Rồng tím · gầm kép vang xa", "icon": "🌟", "hue": 0 },
       "tiktokIds": ["9101", "9072"],
       "aliases": ["TikTok Universe", "Vũ trụ TikTok"],
       "expectedCoins": 44999,
       "tier": "D",
-      "videoUrl": "/effects/crown.webm",
+      "videoUrl": "/effects/cosmos.webm",
       "effect": "universe_grand_stage",
       "personalXp": 800,
       "spotlightSeconds": 12,

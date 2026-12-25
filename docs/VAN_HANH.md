@@ -11,7 +11,7 @@
 
 ## TikTok LIVE Studio trên Windows
 
-1. Cài Node.js 22 hoặc 24 và TikFinity Desktop trên máy phát. Chạy INSTALL.bat lần đầu và sau khi cập nhật. Đóng phiên START.bat trước khi mở LIVE để giải phóng cổng 3000, 5173 và 5174.
+1. Cài Node.js 24 LTS và TikFinity Desktop trên máy phát. Chạy INSTALL.bat lần đầu và sau khi cập nhật. Đóng phiên START.bat trước khi mở LIVE để giải phóng cổng 3000, 5173 và 5174.
 2. Mở TikFinity Desktop, kết nối đúng kênh TikTok đang LIVE. Kiểm tra dịch vụ WebSocket cục bộ tại `ws://127.0.0.1:21213/`. Không cần đưa mật khẩu hoặc cookie TikTok vào dự án. Tắt sự kiện thử trong TikFinity khi phát thật.
 3. Chạy START_LIVE.bat, giữ cửa sổ mở. Trên hệ khác dùng `DRAGONVERSE_LIVE=1 npm run dev`. Mở dashboard tại `http://127.0.0.1:5174/`. Chế độ này khóa mô phỏng, nhập tay và tạo rồng mẫu. START.bat dùng để thử nội bộ.
 4. Trong LIVE Studio thêm nguồn Liên kết (Link) với `http://127.0.0.1:5173/?obs=1`, kích thước 1080 × 1920. Nếu thiếu nguồn Link, mở game trong trình duyệt và bắt cửa sổ đó. Không bắt cửa sổ dashboard.
@@ -20,7 +20,7 @@
 
 ### ID quà
 
-ID có ưu tiên cao hơn tên. Kiểm tra ID gần nhất trên dashboard khi quà mới xuất hiện. Cập nhật `tiktokIds` trong `config/gifts.json` rồi khởi động lại máy chủ. Combo loại 1 chỉ tính khi có repeatEnd. Chống trùng dựa vào msgId trong 5.000 sự kiện gần nhất của phiên. Không dùng bộ đếm làm sổ đối soát tiền.
+ID có ưu tiên cao hơn tên. Kiểm tra ID gần nhất trên dashboard khi quà mới xuất hiện. Cập nhật `tiktokIds` trong `config/gifts.json` rồi khởi động lại máy chủ. Combo loại 1 chỉ tính khi có repeatEnd. LIVE lưu ID quà trong SQLite. Khi thiếu msgId, ưu tiên groupId hoặc thời điểm gốc. Nếu thiếu tất cả, chặn sự kiện giống nhau từ cùng người trong 1,5 giây. Hai quà thật giống nhau thiếu ID trong khoảng này có thể bị gộp. Không dùng bộ đếm làm sổ đối soát tiền.
 
 | Quà | ID |
 |---|---|
@@ -36,3 +36,28 @@ ID có ưu tiên cao hơn tên. Kiểm tra ID gần nhất trên dashboard khi q
 | TikTok Universe | 9072, 9101 |
 
 Trích và đối chiếu ID từ [TikTools](https://tik.tools) ([dữ liệu](https://github.com/tiktool/tiktok-gift-list/blob/main/data/gifts.csv), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) và [WaGi-Coding](https://github.com/WaGi-Coding/tiktok-gift-ids/blob/main/gift-ids.json). Danh sách cộng đồng có thể khác theo khu vực và thời điểm.
+
+### Âm thanh và video theo quà
+
+Dashboard hiển thị danh sách quà, xu tham khảo và hiệu ứng. Chạy START.bat để thử nội bộ. Nhấn **Bật âm thanh** trong khung xem trước, tắt mô phỏng tự động rồi chọn **Thử** tại từng quà. Khung xem trước mặc định im tiếng để tránh phát hai lần khi mở cùng nguồn LIVE.
+
+Nguồn game `?obs=1` tự yêu cầu phát âm thanh. Nếu trình duyệt chặn, nhấn **Bật âm thanh** trong chính nguồn game. Nếu nguồn Link không hỗ trợ tương tác, dùng trình duyệt, bắt cửa sổ và âm thanh ứng dụng trong LIVE Studio. Kiểm tra thanh âm lượng trước khi lên sóng. Dùng `?obs=1&sound=0` để tắt tiếng nguồn. MP3 phát riêng trong game, mở trực tiếp WebM sẽ không nghe tiếng.
+
+Hiệu ứng bắt đầu khi tới lượt Spotlight. Mỗi combo cùng loại phát một lần. Game tra theo ID hoặc tên quà, không cộng xu để đổi hiệu ứng. Năm quà bậc A/B có âm thanh 2 giây và biểu tượng trên sân. Năm quà bậc C/D có video 7 giây và âm thanh riêng. Quà ngoài danh sách chỉ hiện lời cảm ơn mặc định.
+
+## Vận hành và khôi phục
+
+- Dùng Node.js 24 LTS. Trên Windows chạy INSTALL.bat rồi START_LIVE.bat. Chỉ chạy một máy chủ LIVE cho mỗi thư mục dữ liệu. TEST chạy riêng trong bộ nhớ, không ghi vào SQLite.
+- LIVE ghi dữ liệu tại `data/live.db` hoặc thư mục `DRAGONVERSE_DATA_DIR`. Mỗi lần nhận quà, máy chủ ghi ID sự kiện cùng trạng thái trò chơi trong một giao dịch. Tiến độ thông thường được lưu mỗi 5 giây. Nếu mất điện, có thể mất vài giây tiến độ sau lần lưu cuối. Không đăng thư mục dữ liệu lên mạng.
+- Bản sao tự động `data/backup.db` cập nhật mỗi 5 phút. Bản trước được giữ ở `data/backup.previous.db`. Nhấn **Sao lưu** trước khi nâng cấp. Muốn khôi phục, dừng toàn bộ máy chủ, chuyển các tệp live.db, live.db-wal và live.db-shm nếu có sang thư mục lưu riêng, sao chép backup.db thành live.db rồi mở lại. Các sự kiện sau thời điểm sao lưu sẽ không có trong bản khôi phục.
+- **Tạm dừng** đóng băng thời gian. Game giữ các quà đến sau và xử lý khi tiếp tục. Bình luận trong lúc dừng không được thực thi. **Dừng hiệu ứng và xóa hàng chờ** tắt Spotlight, dừng âm thanh và video. Người xem vẫn nhận XP và vật phẩm. Nút này không kết thúc phiên TikTok LIVE.
+- Hàng chờ chứa tối đa 45 giây trình diễn, chưa tính lượt đang chạy. Ưu tiên lượt đợi lâu từ 15 giây. Video mới có thể thay thế những hiệu ứng ngắn chưa đợi đủ 15 giây. Không thay hiệu ứng đang chạy hoặc lượt phát lại. Khi hết chỗ, quà vẫn được ghi nhận.
+- Mở **Điều phối quà tặng → Cần xử lý** để tìm các quà chưa trình diễn và lỗi video, kể cả sau khi ra khỏi danh sách 100 quà gần nhất. Có 20 mục mỗi trang. Chọn **Phát lại** khi đủ chỗ. Nếu dừng giữa chừng, lượt đó quay về danh sách này. “Hết lượt” nghĩa là đồng hồ Spotlight đã chạy hết. Chỉ nguồn `?obs=1` báo lỗi video về máy chủ. Không có xác nhận khán giả thực sự xem được hình hoặc nghe được âm thanh. Phát lại không cấp thêm XP, vật phẩm hoặc tăng số quà.
+- Giới hạn mặc định 40 lệnh hợp lệ trong một giây cho cả phòng và 12 lần gửi lệnh mỗi người trong một phút. Lệnh sai điều kiện vẫn tính vào giới hạn cá nhân. Thời gian hồi chiêu và các giới hạn được lưu cùng tiến độ. Tối đa 40 rồng đồng thời trên màn hình, 25 khi giảm chất lượng. Máy chủ vẫn giữ hồ sơ các rồng khác.
+- Hồ sơ tiến hóa theo cấp 0, 1, 5, 10, 13, 16, 19. Trong chu kỳ 10 phút, Hắc Long xuất hiện sau 5 phút và ở lại tối đa 3 phút. Gõ ĐÁNH gây 12 sát thương hoặc LỬA gây 20 sát thương. Mỗi người có đóng góp nhận 50 XP nếu thắng. Ba người gây sát thương cao nhất được vinh danh.
+- Money Gun mở cảnh kho báu, Galaxy mở rồng băng, Whale Diving mở biển và cá voi, Lion mở rồng lửa, TikTok Universe mở hành tinh và sao băng. Các cảnh dùng chung thiết kế rồng. Hình và âm thanh được phát riêng.
+
+
+### Nâng cấp cơ sở dữ liệu
+
+Dừng máy chủ và sao chép thư mục dữ liệu trước lần nâng cấp đầu tiên. Máy chủ LIVE tự tách hồ sơ và lịch sử còn trong bản lưu cũ sang bảng profiles và gift_events. Các quà đã bị loại khỏi lịch sử trước khi nâng cấp và không còn trong hàng chờ không thể phục hồi chỉ từ ID. Giữ bản sao cũ nếu cần quay về phiên bản trước.

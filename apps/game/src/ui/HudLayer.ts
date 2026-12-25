@@ -21,8 +21,8 @@ export class HudLayer extends Container {
   private layout: LayoutConfig;
   private commands: CommandsConfig;
 
+  private bossFace = new Graphics();
   private spotlightDimmer = new Graphics();
-  private stageEffectGfx = new Graphics();
 
   private headerText: Text;
   private testBadge: Container;
@@ -46,12 +46,24 @@ export class HudLayer extends Container {
   private feedbackLayer = new Container();
   private nameplates = new Map<string, NameplateEntry>();
   private feedbackTexts = new Map<string, { text: Text; bg: Graphics }>();
-  private animTime = 0;
 
   constructor(layout: LayoutConfig, commands: CommandsConfig) {
     super();
     this.layout = layout;
     this.commands = commands;
+
+    for (const side of [-1, 1]) {
+      const shape = (points: number[], color: number) => this.bossFace
+        .poly(points.map((n,i) => i % 2 ? n : n * side))
+        .fill(color).stroke({width: 4, color: 0x100d26});
+      shape([0,-30,44,-70,104,-98,72,-41,130,-56,91,12,59,47,0,70],0x592b88);
+      shape([24,-43,68,-96,59,-58,96,-82,67,-27],0xf5ae60);
+      shape([5,-24,88,-39,70,14,0,55],0x291c4f);
+      shape([11,7,64,-16,44,14,21,17],0xff466f);
+      shape([0,10,42,26,0,69],0x913ea5);
+      shape([14,43,31,37,25,66],0xfff3cd);
+    }
+    this.bossFace.position.set(540, 570);
 
     // 1. Header inside Zone A
     this.headerText = new Text({
@@ -194,8 +206,8 @@ export class HudLayer extends Container {
     this.queuePill.visible = false;
 
     this.addChild(
+      this.bossFace,
       this.spotlightDimmer,
-      this.stageEffectGfx,
       this.labelLayer,
       this.feedbackLayer,
       this.headerText,
@@ -211,7 +223,6 @@ export class HudLayer extends Container {
   }
 
   public sync(snapshot: WorldSnapshot, dtSec = 1 / 60): void {
-    this.animTime += dtSec;
     this.headerText.text = `DRAGONVERSE LIVE – CHU KỲ ${snapshot.cycleNumber}`;
     this.testBadge.visible = snapshot.isTestMode;
 
@@ -236,6 +247,20 @@ export class HudLayer extends Container {
       this.instructionText.text = cmd.hint;
     }
 
+    const boss = snapshot.boss;
+    this.bossFace.visible = Boolean(boss?.hp && snapshot.phase.id === "boss" && !snapshot.activeSpotlight);
+    if (boss) {
+      this.bossFace.y = 570 + Math.sin(snapshot.now / 320) * 9;
+      if (snapshot.phase.id === "boss" && boss.hp > 0) {
+        this.phaseText.text = `HẮC LONG · ${boss.hp}/${boss.maxHp} HP · ${mm}:${ss}`;
+        this.phaseFill.clear().roundRect(124, this.layout.anchors.phaseBarY+4, Math.max(16,832*boss.hp/boss.maxHp),36,10).fill(0xac234a);
+        this.instructionText.text = "GÕ ĐÁNH −12 HP  •  LỬA −20 HP";
+      } else {
+        const leader = boss.leaders[Math.floor(snapshot.now/3000) % boss.leaders.length];
+        this.phaseText.text = boss.hp ? "HẮC LONG ĐÃ RÚT LUI" : "CHIẾN THẮNG · +50 XP CHO MỖI CHIẾN BINH";
+        if (leader) this.instructionText.text = `TOP ${boss.leaders.indexOf(leader)+1} · ${leader.name} · ${leader.damage} HP`;
+      }
+    }
     this.syncSpotlightStage(snapshot);
     this.syncNameplates(snapshot, dtSec);
     this.syncFeedbacks(snapshot);
@@ -244,7 +269,6 @@ export class HudLayer extends Container {
   private syncSpotlightStage(snapshot: WorldSnapshot): void {
     const sp = snapshot.activeSpotlight;
     this.spotlightDimmer.clear();
-    this.stageEffectGfx.clear();
 
     if (!sp) {
       this.spotlightCard.visible = false;
@@ -260,9 +284,6 @@ export class HudLayer extends Container {
     // Gentle non-flashing vignette over background
     this.spotlightDimmer.rect(0, 0, 1080, 1920).fill({ color: 0x090d24, alpha: 0.28 });
 
-    // Center stage pedestal ring at hatchPoint (540, 690)
-    const cx = this.layout.anchors.hatchPoint.x;
-    const cy = this.layout.anchors.hatchPoint.y - 20;
     const tierColor =
       req.tier === "D"
         ? 0xffd166
@@ -271,20 +292,6 @@ export class HudLayer extends Container {
         : req.tier === "B"
         ? 0x22d3ee
         : 0xf472b6;
-    const ringPulse = 1 + Math.sin(this.animTime * 4) * 0.06;
-
-    this.stageEffectGfx
-      .ellipse(cx, cy + 36, 130 * ringPulse, 46 * ringPulse)
-      .fill({ color: tierColor, alpha: 0.18 })
-      .stroke({ color: tierColor, width: 3.5, alpha: 0.85 });
-
-    // Tier C Space Gate / Tier D Pillars
-    if (req.tier === "C" || req.tier === "D") {
-      this.stageEffectGfx
-        .circle(cx, cy - 10, 95 * ringPulse)
-        .stroke({ color: tierColor, width: 3, alpha: 0.55 });
-    }
-
     // Spotlight Card
     this.spotlightCard.visible = true;
     const cardW = 840;
@@ -309,7 +316,10 @@ export class HudLayer extends Container {
     const coinNote = req.coinValue ? ` (${req.coinValue} Xu)` : "";
     this.spotlightGiftText.text = `Tặng ${req.giftDisplayName} x${req.giftCount}${coinNote} • +${req.personalXp} XP`;
 
-    if (req.unlockLabel) {
+    if (req.replay) {
+      this.spotlightGiftText.text = req.giftDisplayName + " × " + req.giftCount;
+      this.spotlightRewardText.text = "Chiếu lại hiệu ứng · Đã ghi nhận quà trước đó";
+    } else if (req.unlockLabel) {
       if (req.alreadyOwnedUnlock) {
         this.spotlightRewardText.text = `✅ Đã sở hữu: ${req.unlockLabel} • Còn ${Math.ceil(remaining / 1000)}s`;
       } else {
@@ -353,7 +363,7 @@ export class HudLayer extends Container {
     };
 
     for (const d of snapshot.dragons) {
-      if (d.lodTier === "compact" && d.state !== "spotlight") continue;
+      if (d.lodTier !== "highlighted" && d.state !== "spotlight") continue;
       activeIds.add(d.id);
 
       let entry = this.nameplates.get(d.id);

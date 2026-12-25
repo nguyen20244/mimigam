@@ -1,3 +1,4 @@
+import { LiveStore } from "./storage.js";
 import { connectTikFinity } from "./tikfinity.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -33,7 +34,15 @@ const world = new DragonWorld(gameConfig, layoutConfig, commandsConfig, undefine
 const liveMode = process.env.DRAGONVERSE_LIVE === "1";
 world.setTestMode(!liveMode);
 if (!liveMode) world.seedDemoDragons(20);
-const tikfinity = liveMode ? connectTikFinity(giftsConfig, evt => world.handleEvent(evt)) : null;
+const store = liveMode ? new LiveStore(world, process.env.DRAGONVERSE_DATA_DIR || path.join(rootDir, "data")) : null;
+const tikfinity = store ? connectTikFinity(giftsConfig, evt => store.receive(evt)) : null;
+if (store) {
+  setInterval(() => store.save(), 5000);
+  setInterval(() => store.snapshot().catch(err => console.error("Backup failed", err)), 300000);
+  const shutdown = () => { store.close(); process.exit(0); };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+}
 
 const simAdapter = new SimulationAdapter(2500);
 const manualAdapter = new ManualAdapter();
@@ -71,12 +80,24 @@ fastify.addHook("onRequest", async (req, reply) => {
   }
 });
 
+function frame() {
+  const snap = world.getSnapshot(true);
+  // Combo membership is private bookkeeping, not part of the renderer payload.
+  if (snap.activeSpotlight) {
+    snap.activeSpotlight = { ...snap.activeSpotlight, request: { ...snap.activeSpotlight.request, sourceIds: undefined } };
+  }
+  snap.spotlightQueue = snap.spotlightQueue.map(r => ({ ...r, sourceIds: undefined }));
+  snap.feedbacks = snap.feedbacks.slice(-12);
+  snap.unknownGiftLog = [];
+  return { type: "snapshot", payload: snap, volume: world.volume };
+}
+
 const wss = new WebSocketServer({ noServer: true });
 const clients = new Set<WebSocket>();
 
 wss.on("connection", (ws) => {
   clients.add(ws);
-  ws.send(JSON.stringify({ type: "snapshot", payload: world.getSnapshot() }));
+  ws.send(JSON.stringify(frame()));
   ws.send(
     JSON.stringify({
       type: "overlay",
@@ -88,6 +109,7 @@ wss.on("connection", (ws) => {
   ws.on("message", (raw) => {
     try {
       const msg = JSON.parse(raw.toString());
+      if (msg.type === "video-error" && world.failVideo(msg.eventId)) store?.save();
       if (msg.type === "telemetry" && typeof msg.fps === "number") {
         clientFps = msg.fps;
       }
@@ -104,7 +126,7 @@ wss.on("connection", (ws) => {
 function broadcast(data: unknown): void {
   const payload = JSON.stringify(data);
   for (const c of clients) {
-    if (c.readyState === WebSocket.OPEN) {
+    if (c.readyState === WebSocket.OPEN && c.bufferedAmount < 256 * 1024) {
       c.send(payload);
     }
   }
@@ -112,17 +134,31 @@ function broadcast(data: unknown): void {
 
 // Fixed 20 Hz logic loop
 const fixedMs = Math.round(1000 / gameConfig.logicTickHz);
+let ticks = 0;
 setInterval(() => {
   world.step(fixedMs);
-  broadcast({ type: "snapshot", payload: world.getSnapshot() });
+  if (clients.size && ++ticks % 2 === 0) broadcast(frame());
 }, fixedMs);
 
 // API Routes
-fastify.get("/api/status", async () => {
-  const snap = world.getSnapshot();
+fastify.get<{Querystring:{offset?:string}}>("/api/status", async req => {
+  const snap = world.getSnapshot(true);
+  const offset = Math.max(0, Math.floor(Number(req.query.offset) || 0));
+  const summary = (r: (typeof world.history)[number]) => ({
+    id: r.eventId, sentAt: r.sentAt, playback: r.playback, name: r.senderDisplayName,
+    gift: r.giftDisplayName, count: r.giftCount,
+  });
   const mem = process.memoryUsage();
   return {
     fps: clientFps,
+    volume: world.volume,
+    enabled: world.enabled,
+    pending: world.waiting,
+    overflow: world.overflow,
+    limited: world.limited,
+    history: world.history.map(summary),
+    outstanding: world.ledger.outstanding,
+    missed: world.ledger.page(offset, 20).map(summary),
     memoryMb: Math.round(mem.rss / 1024 / 1024),
     simStatus,
     tikfinity,
@@ -135,7 +171,7 @@ fastify.get("/api/status", async () => {
     isPaused: snap.isPaused,
     weather: snap.weather,
     isTestMode: snap.isTestMode,
-    activeSpotlight: snap.activeSpotlight,
+    activeSpotlight: snap.activeSpotlight && { ...snap.activeSpotlight, request: { ...snap.activeSpotlight.request, sourceIds: undefined } },
     spotlightQueueLength: snap.spotlightQueue.length,
     unknownGiftCount: snap.unknownGiftLog.length,
   };
@@ -200,18 +236,34 @@ fastify.post<{
   return { ok: true };
 });
 
+fastify.post("/api/control/backup", async () => ({ok: await store?.snapshot() ?? false}));
+fastify.post<{Body:{id:string}}>("/api/control/replay", async req => {
+  const ok = world.replay(req.body?.id);
+  if (ok) store?.save();
+  return { ok };
+});
+fastify.post<{Body:{volume:number}}>("/api/control/volume", async req => {
+  if (!Number.isFinite(req.body?.volume)) return {ok:false};
+  world.volume = Math.min(1, Math.max(0, req.body.volume));
+  store?.save();
+  return {ok:true};
+});
+
 fastify.post("/api/control/spotlight/skip", async () => {
   world.skipActiveSpotlight();
+  store?.save();
   return { ok: true };
 });
 
 fastify.post<{ Body: { enabled: boolean } }>("/api/control/spotlight/toggle", async (req) => {
   world.setSpotlightEnabled(Boolean(req.body?.enabled));
+  store?.save();
   return { ok: true };
 });
 
 fastify.post<{ Body: { paused: boolean } }>("/api/control/pause", async (req) => {
   world.setPaused(Boolean(req.body?.paused));
+  store?.save();
   return { ok: true, isPaused: Boolean(req.body?.paused) };
 });
 

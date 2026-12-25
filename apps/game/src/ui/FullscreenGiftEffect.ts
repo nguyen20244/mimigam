@@ -18,7 +18,6 @@ interface FullscreenParticle {
 export class FullscreenGiftEffect extends Container {
   private bgWash = new Graphics();
   private beamsGfx = new Graphics();
-  private ringsGfx = new Graphics();
   private particleLayer = new Container();
   private particles: FullscreenParticle[] = [];
   private animTime = 0;
@@ -27,7 +26,7 @@ export class FullscreenGiftEffect extends Container {
   constructor() {
     super();
     this.visible = false;
-    this.addChild(this.bgWash, this.beamsGfx, this.ringsGfx, this.particleLayer);
+    this.addChild(this.bgWash, this.beamsGfx, this.particleLayer);
 
     // Pre-allocate 36 reusable particles (zero GC churn)
     for (let i = 0; i < 36; i++) {
@@ -63,7 +62,6 @@ export class FullscreenGiftEffect extends Container {
       this.animTime = 0;
     }
 
-    const total = Math.max(1, sp.endsAt - sp.startedAt);
     const elapsed = Math.max(0, snapshot.now - sp.startedAt);
     const remaining = Math.max(0, sp.endsAt - snapshot.now);
 
@@ -116,21 +114,7 @@ export class FullscreenGiftEffect extends Container {
         });
     }
 
-    // 3. Expanding fullscreen cosmic / celebration rings from stage center
-    this.ringsGfx.clear();
-    const cx = 540;
-    const cy = 690;
-    const ringCount = req.tier === "D" ? 3 : req.tier === "C" ? 2 : 1;
-    for (let r = 0; r < ringCount; r++) {
-      const cycle = ((this.animTime * 0.55 + r / ringCount) % 1);
-      const radius = 80 + cycle * 950;
-      const ringAlpha = (1 - cycle) * 0.55 * intensity;
-      this.ringsGfx
-        .circle(cx, cy, radius)
-        .stroke({ color: r % 2 === 0 ? primaryColor : secondaryColor, width: 6 * (1 - cycle) + 2, alpha: ringAlpha });
-    }
-
-    // 4. Fullscreen rising glowing particles
+    // 3. Fullscreen rising glowing particles
     const activeParticles = req.tier === "D" ? 36 : req.tier === "C" ? 26 : req.tier === "B" ? 16 : 10;
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];

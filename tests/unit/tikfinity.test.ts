@@ -29,3 +29,10 @@ it("keeps unknown gifts and rejects malformed, test and unrelated messages", () 
   expect(parse("like", {})).toBeNull();
   expect(parseTikFinity("{", gifts as GiftsConfig)).toBeNull();
 });
+
+it("preserves numeric message IDs beyond the JS safe integer range", () => {
+  const raw = '{"event":"gift","data":{"userId":7900000000000000123,"msgId":7900000000000000456,"giftId":5655}}';
+  expect(parseTikFinity(raw, gifts as GiftsConfig)).toMatchObject({
+    userId: "tiktok:7900000000000000123", eventId: "tikfinity:gift:7900000000000000456",
+  });
+});

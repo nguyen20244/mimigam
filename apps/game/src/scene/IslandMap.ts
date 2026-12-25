@@ -37,6 +37,8 @@ export class IslandMap extends Container {
   private volcanoSmoke: Array<{ gfx: Graphics; age: number; maxAge: number }> = [];
   private weatherTint = new Graphics();
 
+  private daylight = new Graphics();
+  private sun = new Graphics();
   private timeSec = 0;
   private quality: QualityPreset = "medium";
 
@@ -84,7 +86,18 @@ export class IslandMap extends Container {
     bg.circle(260, 440, 260).fill({ color: 0xa855f7, alpha: 0.12 });
     bg.circle(840, 620, 300).fill({ color: 0x22d3ee, alpha: 0.10 });
     bg.circle(540, 1100, 380).fill({ color: 0x6366f1, alpha: 0.12 });
-    this.skyLayer.addChild(bg);
+    // Overlapping translucent strips soften the horizon throughout the day.
+    for (let i=0; i<48; i++) {
+      this.daylight.rect(0, i*30, 1080, 31).fill({
+        color: i < 22 ? 0x60d7ff : 0xffba78,
+        alpha: i < 22 ? 0.82-i*0.009 : Math.max(0, 0.63-(i-22)*0.025),
+      });
+    }
+    for (let i=6; i>0; i--) {
+      this.sun.circle(0,0,70+i*22).fill({color:0xffdb88,alpha:0.065});
+    }
+    this.sun.circle(0,0,68).fill(0xffefbe);
+    this.skyLayer.addChild(bg, this.daylight, this.sun);
 
     // Twinkling stars
     for (let i = 0; i < 48; i++) {
@@ -279,9 +292,14 @@ export class IslandMap extends Container {
   public update(dtSec: number, weather: WorldSnapshot["weather"]): void {
     this.timeSec += dtSec;
 
+    const angle = this.timeSec * Math.PI / 300;
+    const light = Math.max(0, Math.sin(angle));
+    this.daylight.alpha = light;
+    this.sun.alpha = Math.min(1, light * 4);
+    this.sun.position.set(540 - Math.cos(angle)*420, 680-525*light);
     // Twinkle stars
     for (const s of this.stars) {
-      s.gfx.alpha = 0.35 + 0.65 * Math.abs(Math.sin(this.timeSec * s.speed + s.phase));
+      s.gfx.alpha = (1-light) * (0.35 + 0.65 * Math.abs(Math.sin(this.timeSec * s.speed + s.phase)));
     }
 
     // Drift clouds

@@ -1,3 +1,4 @@
+import { GiftLedger } from "./giftLedger.js";
 import type {
   ActiveSpotlight,
   CommandsConfig,
@@ -66,11 +67,41 @@ export class DragonWorld {
   private phaseIndex = 0;
   private phaseElapsedSec = 0;
   private isPaused = false;
+  private pausedAt = 0;
+  private pausedDuration = 0;
+  private pending: Extract<LiveEvent, {type:"gift"}>[] = [];
+  private recentAnonymous = new Map<string, number>();
+  private commandTimes: number[] = [];
+  private userTimes = new Map<string, number[]>();
+  private bossHp = 0;
+  private bossMax = 0;
+  private damage = new Map<string, number>();
+  public ledger = new GiftLedger();
+  public get history() { return this.ledger.history; }
+  private replayNumber = 0;
+  private readonly queueBudget = 45;
+  public overflow = 0;
+  public limited = 0;
+  public volume = 0.55;
+  public get enabled() { return this.spotlightEnabled; }
+  public get waiting() { return this.pending.length; }
   private isTestMode = true;
   private spotlightEnabled = true;
   private weather: WorldSnapshot["weather"] = "clear";
 
   private dragons = new Map<string, DragonEntity>();
+  private visible: DragonEntity[] = [];
+  private lodDirty = true;
+  private changed = new Set<string>();
+
+  public *profileChanges() {
+    for (const id of this.changed) {
+      const dragon = this.dragons.get(id);
+      if (dragon) yield dragon;
+    }
+  }
+
+  public profilesSaved() { this.changed.clear(); }
   private feedbacks: VisualFeedback[] = [];
   private activeSpotlight: ActiveSpotlight | null = null;
   private spotlightQueue: GiftSpotlightRequest[] = [];
@@ -114,7 +145,122 @@ export class DragonWorld {
   }
 
   public setPaused(paused: boolean): void {
+    if (paused === this.isPaused) return;
     this.isPaused = paused;
+    if (paused) {
+      this.pausedAt = this.clock.now();
+    } else {
+      this.pausedDuration += this.clock.now() - this.pausedAt;
+      for (const gift of this.pending.splice(0)) this.handleGift(gift);
+    }
+  }
+
+  private now() {
+    return (this.isPaused ? this.pausedAt : this.clock.now()) - this.pausedDuration;
+  }
+
+  private queueSeconds() {
+    return this.spotlightQueue.reduce((seconds, item) => seconds + item.spotlightSeconds, 0);
+  }
+
+  public replay(eventId: string) {
+    const original = this.ledger.get(eventId);
+    if (!original || this.isPaused || !this.enabled ||
+        original.playback === "queued" || original.playback === "playing" ||
+        this.queueSeconds() + original.spotlightSeconds > this.queueBudget) return false;
+
+    const replay = {
+      ...original,
+      replay: true,
+      sourceIds: [eventId],
+      eventId: "replay-" + (++this.replayNumber),
+      receivedAt: this.now(),
+      personalXp: 0,
+      giftDisplayName: "Phát lại · " + original.giftDisplayName,
+    };
+    this.ledger.transition(replay, "queued");
+    this.spotlightQueue.push(replay);
+    return true;
+  }
+
+  // Prefer a live video to recent short animations. Never evict an active
+  // presentation, an explicit replay or a gift that already waited 15s.
+  private reserveTime(request: GiftSpotlightRequest) {
+    let deficit = this.queueSeconds() + request.spotlightSeconds - this.queueBudget;
+    if (deficit <= 0) return true;
+    if (!request.videoUrl) return false;
+    const victims = new Set<GiftSpotlightRequest>();
+    for (const item of [...this.spotlightQueue].reverse()) {
+      if (item.videoUrl || item.replay || request.receivedAt - item.receivedAt >= 15000) continue;
+      victims.add(item);
+      deficit -= item.spotlightSeconds;
+      if (deficit <= 0) break;
+    }
+    if (deficit > 0) return false;
+    for (const item of victims) {
+      this.ledger.transition(item, "missed");
+      this.overflow += item.sourceIds?.length ?? 1;
+    }
+    this.spotlightQueue = this.spotlightQueue.filter(item => !victims.has(item));
+    return true;
+  }
+
+  public failVideo(eventId: string) {
+    const request = this.activeSpotlight?.request;
+    if (!request?.videoUrl || request.eventId !== eventId || this.isPaused) return false;
+    this.skipActiveSpotlight();
+    this.ledger.transition(request, "failed");
+    return true;
+  }
+
+  public saveState(includeRecords = true) {
+    return {
+      recentAnonymous: [...this.recentAnonymous.entries()],
+      cooldowns: [...this.cooldowns.entries()], userTimes: [...this.userTimes.entries()],
+      commandTimes: this.commandTimes, limited: this.limited, replayNumber: this.replayNumber,
+      dragons: includeRecords ? [...this.dragons.values()] : [], history: includeRecords ? this.ledger.all() : [],
+      pending: this.pending,
+      queue: this.spotlightQueue, active: this.activeSpotlight, volume: this.volume,
+      paused: this.isPaused, enabled: this.enabled, now: this.now(), overflow: this.overflow,
+      phaseIndex: this.phaseIndex, phaseElapsedSec: this.phaseElapsedSec, cycleNumber: this.cycleNumber,
+      bossHp: this.bossHp, bossMax: this.bossMax, damage: [...this.damage.entries()],
+      commandsProcessed: this.commandsProcessed, giftsProcessed: this.giftsProcessed,
+    };
+  }
+
+  public restoreState(data: ReturnType<DragonWorld["saveState"]>) {
+    this.lodDirty = true;
+    this.dragons = new Map(data.dragons.map(d => [d.playerId, d]));
+    this.recentAnonymous = new Map(data.recentAnonymous);
+    this.cooldowns = new Map(data.cooldowns ?? []);
+    this.userTimes = new Map(data.userTimes ?? []);
+    this.commandTimes = data.commandTimes ?? [];
+    this.limited = data.limited ?? 0;
+    this.replayNumber = data.replayNumber ?? 0;
+    this.ledger = new GiftLedger();
+    // Legacy snapshots stored the most recent item first and no playback field.
+    const records = data.history ?? [];
+    for (const row of records[0]?.playback ? records : [...records].reverse()) {
+      this.ledger.add(row, row.playback ?? (row.ackOnly ? "missed" : "completed"));
+    }
+    for (const req of data.queue) this.ledger.transition(req, "queued");
+    if (data.active) this.ledger.transition(data.active.request, "playing");
+    this.pending = data.pending;
+    this.spotlightQueue = data.queue;
+    this.activeSpotlight = data.active;
+    this.spotlightEnabled = data.enabled;
+    this.volume = data.volume;
+    this.overflow = data.overflow;
+    this.phaseIndex = data.phaseIndex;
+    this.phaseElapsedSec = data.phaseElapsedSec;
+    this.cycleNumber = data.cycleNumber;
+    this.bossHp = data.bossHp;
+    this.bossMax = data.bossMax;
+    this.damage = new Map(data.damage);
+    this.commandsProcessed = data.commandsProcessed;
+    this.giftsProcessed = data.giftsProcessed;
+    this.pausedDuration = this.clock.now() - data.now;
+    this.setPaused(data.paused);
   }
 
   public setWeather(weather: WorldSnapshot["weather"]): void {
@@ -123,6 +269,10 @@ export class DragonWorld {
 
   public setSpotlightEnabled(enabled: boolean): void {
     this.spotlightEnabled = enabled;
+    if (!enabled) {
+      for (const item of this.spotlightQueue) this.ledger.transition(item, "missed");
+      this.spotlightQueue = [];
+    }
     if (!enabled && this.activeSpotlight) {
       this.skipActiveSpotlight();
     }
@@ -130,12 +280,14 @@ export class DragonWorld {
 
   public skipActiveSpotlight(): void {
     if (!this.activeSpotlight) return;
+    this.changed.add(this.activeSpotlight.request.playerId);
+    this.ledger.transition(this.activeSpotlight.request, "missed");
     const dragon = this.dragons.get(this.activeSpotlight.request.playerId);
     if (dragon && dragon.state === "spotlight") {
       dragon.x = this.activeSpotlight.returnX;
       dragon.y = this.activeSpotlight.returnY;
       dragon.state = "idle";
-      dragon.stateStartedAt = this.clock.now();
+      dragon.stateStartedAt = this.now();
       dragon.stateDurationMs = 2500;
     }
     this.activeSpotlight = null;
@@ -148,20 +300,21 @@ export class DragonWorld {
       "Quốc Bảo", "Yến Nhi", "Hải Đăng", "Mai Chi", "Thanh Tùng",
       "Lan Phương", "Trung Kiên", "Hà My", "Anh Khoa", "Tường Vy",
     ];
-    const now = this.clock.now();
+    const now = this.now();
     const bounds = this.getPlayableWalkBounds();
 
     for (let i = 0; i < count; i++) {
       const playerId = `demo_${i + 1}`;
       if (this.dragons.has(playerId)) continue;
       const species = SPECIES_LIST[i % SPECIES_LIST.length];
-      const stage: DragonStage = i < 6 ? "hatchling" : i < 14 ? "young" : "teen";
-      const level = stage === "hatchling" ? 2 : stage === "young" ? 7 : 14;
+      const stage: DragonStage = i < 6 ? "hatchling" : i < 14 ? "young" : i < 17 ? "teen" : i === 17 ? "ancient" : i === 18 ? "celestial" : "emperor";
+      const level = stage === "hatchling" ? 2 : stage === "young" ? 7 : stage === "teen" ? 10 : stage === "ancient" ? 13 : stage === "celestial" ? 16 : 19;
       const initialStates: DragonState[] = ["idle", "walk", "fly", "happy"];
       const state = initialStates[i % initialStates.length];
       const x = this.randRange(bounds.x + 40, bounds.x + bounds.width - 40);
       const y = this.randRange(bounds.y + 60, bounds.y + bounds.height - 40);
 
+      this.changed.add(playerId);
       this.dragons.set(playerId, {
         id: `dragon_${playerId}`,
         playerId,
@@ -189,7 +342,7 @@ export class DragonWorld {
         isTest: true,
       });
     }
-    this.recomputeLodTiers(now);
+    this.lodDirty = true;
   }
 
   private getPlayableWalkBounds() {
@@ -204,6 +357,14 @@ export class DragonWorld {
 
   public handleEvent(event: LiveEvent): boolean {
     if (this.processedEventIds.has(event.eventId)) return false;
+    if (this.isPaused && event.type !== "gift") return false;
+    if (event.type === "gift" && event.eventId.startsWith("untracked:")) {
+      // No stable ID from the upstream source. Suppress immediate retransmissions only.
+      const key = JSON.stringify([event.userId, event.giftId || event.giftName, event.repeat]);
+      const until = this.recentAnonymous.get(key) ?? 0;
+      if (until > this.clock.now()) return false;
+      this.recentAnonymous.set(key, this.clock.now() + 1500);
+    }
     this.processedEventIds.add(event.eventId);
     if (this.processedEventIds.size > 5000) {
       const first = this.processedEventIds.values().next().value;
@@ -213,7 +374,8 @@ export class DragonWorld {
     if (event.type === "comment") {
       this.handleComment(event);
     } else if (event.type === "gift") {
-      this.handleGift(event);
+      if (this.isPaused) this.pending.push(event);
+      else this.handleGift(event);
     }
     return true;
   }
@@ -231,7 +393,7 @@ export class DragonWorld {
   }
 
   private handleGift(event: Extract<LiveEvent, { type: "gift" }>): void {
-    const now = this.clock.now();
+    const now = this.now();
     const sanitized = sanitizeDisplayName(event.displayName, event.userId);
     const repeat = Math.max(1, event.repeat);
     const mapping = this.findGiftMapping(event.giftName, event.giftId);
@@ -290,6 +452,7 @@ export class DragonWorld {
     dragon.highlightedUntil = now + Math.max(20_000, spotlightSeconds * 1000);
     dragon.lastCommandAt = now;
     this.grantExp(dragon, personalXp, now);
+    this.lodDirty = true;
     this.giftsProcessed++;
 
     // Handle explicit unlock (no hidden RNG!)
@@ -321,13 +484,11 @@ export class DragonWorld {
       durationMs: 2200,
     });
 
-    if (!this.spotlightEnabled) {
-      this.recomputeLodTiers(now);
-      return;
-    }
+
 
     const request: GiftSpotlightRequest = {
       eventId: event.eventId,
+      sentAt: event.ts,
       playerId: event.userId,
       dragonId: dragon.id,
       senderDisplayName: sanitized.displayName,
@@ -350,30 +511,53 @@ export class DragonWorld {
       isUnknownGift: isUnknown,
     };
 
+    this.ledger.add(request);
+    if (!this.spotlightEnabled) {
+      this.ledger.transition(request, "missed");
+      return;
+    }
+
     // Combo grouping: merge with existing queued item from same sender + same giftKey
     const existingQueued = this.spotlightQueue.find(
-      (q) => q.playerId === request.playerId && q.giftKey === request.giftKey
+      (q) => !q.replay && q.playerId === request.playerId && q.giftKey === request.giftKey
     );
     if (existingQueued) {
+      existingQueued.sourceIds ??= [existingQueued.eventId];
+      existingQueued.sourceIds.push(request.eventId);
       existingQueued.giftCount += request.giftCount;
       existingQueued.personalXp += request.personalXp;
       if (request.coinValue && existingQueued.coinValue) {
         existingQueued.coinValue += request.coinValue;
       }
     } else {
+      if (!this.reserveTime(request)) {
+        // XP, unlock and acknowledgement already granted. Host can replay from history.
+        this.overflow++;
+        this.ledger.transition(request, "missed");
+        return;
+      }
       this.spotlightQueue.push(request);
       this.spotlightQueue.sort(
         (a, b) => TIER_RANK[b.tier] - TIER_RANK[a.tier] || a.receivedAt - b.receivedAt
       );
     }
 
-    this.recomputeLodTiers(now);
+    this.lodDirty = true;
   }
 
   private handleComment(event: Extract<LiveEvent, { type: "comment" }>): void {
-    const now = this.clock.now();
+    const now = this.now();
     const cmd = matchCommand(event.text, this.commandsConfig);
     if (!cmd) return;
+    this.commandTimes = this.commandTimes.filter(t => now - t < 1000);
+    const times = (this.userTimes.get(event.userId) ?? []).filter(t => now - t < 60000);
+    if (this.commandTimes.length >= this.commandsConfig.maxGlobalCommandsPerSecond ||
+        times.length >= this.commandsConfig.maxCommandsPerUserPerMinute) {
+      this.limited++;
+      return;
+    }
+    times.push(now);
+    this.userTimes.set(event.userId, times);
 
     const sanitized = sanitizeDisplayName(event.displayName, event.userId);
     let dragon = this.dragons.get(event.userId);
@@ -405,7 +589,10 @@ export class DragonWorld {
       return;
     }
 
+    if (dragon?.state === "egg" || dragon?.state === "spotlight") return;
+    this.commandTimes.push(now);
     this.cooldowns.set(cdKey, now + cmd.cooldownSec * 1000);
+    this.changed.add(event.userId);
     this.commandsProcessed++;
 
     if (cmd.id === "dragon") {
@@ -448,7 +635,7 @@ export class DragonWorld {
           createdAt: now,
           durationMs: 2200,
         });
-      } else if (dragon.state !== "spotlight") {
+      } else {
         const hatch = this.layoutConfig.anchors.hatchPoint;
         dragon.displayName = sanitized.displayName;
         dragon.x = hatch.x + this.randRange(-80, 80);
@@ -468,17 +655,28 @@ export class DragonWorld {
           durationMs: 1800,
         });
       }
-      this.recomputeLodTiers(now);
+      this.lodDirty = true;
       return;
     }
 
-    if (!dragon || dragon.state === "egg" || dragon.state === "spotlight") return;
+    if (!dragon) return;
 
     dragon.displayName = sanitized.displayName;
     dragon.highlightedUntil = now + this.gameConfig.highlightDurationSec * 1000;
     dragon.lastCommandAt = now;
 
     const bounds = this.getPlayableWalkBounds();
+    if (this.bossHp > 0 && this.gameConfig.cyclePhases[this.phaseIndex].id === "boss" &&
+        (cmd.id === "attack" || cmd.id === "fire")) {
+      const hit = Math.min(this.bossHp, cmd.id === "fire" ? 20 : 12);
+      this.bossHp -= hit;
+      this.damage.set(event.userId, (this.damage.get(event.userId) ?? 0) + hit);
+      this.addFeedback({type:"skill", x:540, y:550, createdAt:now, durationMs:1400,
+        text: dragon.displayName + " −" + hit + " HP"});
+      if (this.bossHp === 0) {
+        for (const id of this.damage.keys()) this.grantExp(this.dragons.get(id)!, 50, now);
+      }
+    }
     if (cmd.id === "fly") {
       dragon.state = "fly";
       dragon.stateStartedAt = now;
@@ -494,7 +692,7 @@ export class DragonWorld {
         createdAt: now,
         durationMs: 1500,
       });
-    } else if (cmd.id === "fire") {
+    } else if (cmd.id === "fire" || cmd.id === "attack") {
       dragon.state = "attack";
       dragon.stateStartedAt = now;
       dragon.stateDurationMs = 2200;
@@ -529,20 +727,25 @@ export class DragonWorld {
     }
 
     this.grantExp(dragon, 5, now);
-    this.recomputeLodTiers(now);
+    this.lodDirty = true;
   }
 
   private grantExp(dragon: DragonEntity, amount: number, now: number): void {
+    this.changed.add(dragon.playerId);
     dragon.exp += amount;
-    const needed = Math.floor(
-      this.gameConfig.expFormula.base *
-        Math.pow(Math.max(1, dragon.level), this.gameConfig.expFormula.exponent)
-    );
-    if (dragon.exp >= needed && dragon.level < 19) {
+    if (dragon.state === "egg") return;
+    while (dragon.level < 19) {
+      const needed = Math.floor(
+        this.gameConfig.expFormula.base * Math.pow(Math.max(1, dragon.level), this.gameConfig.expFormula.exponent)
+      );
+      if (dragon.exp < needed) break;
       dragon.exp -= needed;
       dragon.level += 1;
       const prevStage = dragon.stage;
-      if (dragon.level >= 10) dragon.stage = "teen";
+      if (dragon.level >= 19) dragon.stage = "emperor";
+      else if (dragon.level >= 16) dragon.stage = "celestial";
+      else if (dragon.level >= 13) dragon.stage = "ancient";
+      else if (dragon.level >= 10) dragon.stage = "teen";
       else if (dragon.level >= 5) dragon.stage = "young";
       else if (dragon.level >= 1) dragon.stage = "hatchling";
 
@@ -573,7 +776,7 @@ export class DragonWorld {
   public step(dtMs: number): void {
     if (this.isPaused) return;
     this.tickCount++;
-    const now = this.clock.now();
+    const now = this.now();
     const dtSec = dtMs / 1000;
 
     // 1. Update 10-minute cycle
@@ -582,6 +785,11 @@ export class DragonWorld {
     if (this.phaseElapsedSec >= currentPhase.durationSec) {
       this.phaseElapsedSec -= currentPhase.durationSec;
       this.phaseIndex = (this.phaseIndex + 1) % this.gameConfig.cyclePhases.length;
+      if (this.gameConfig.cyclePhases[this.phaseIndex].id === "boss") {
+        this.damage.clear();
+        const active = [...this.dragons.values()].filter(d => now - d.lastCommandAt < 90000).length;
+        this.bossHp = this.bossMax = Math.max(120, Math.min(6000, active * 85));
+      }
       if (this.phaseIndex === 0) {
         this.cycleNumber++;
       }
@@ -590,24 +798,42 @@ export class DragonWorld {
     // 2. Spotlight state machine
     this.updateSpotlight(now);
 
-    // 3. Update dragons
+    // 3. Keep visible dragons moving even after their owners stop typing.
+    if (this.lodDirty) this.recomputeLodTiers(now);
+    const visible = new Set(this.visible);
     const bounds = this.getPlayableWalkBounds();
     for (const dragon of this.dragons.values()) {
-      this.updateDragon(dragon, dtSec, now, bounds);
+      if (visible.has(dragon) || dragon.state === "egg" || dragon.state === "spotlight") {
+        this.updateDragon(dragon, dtSec, now, bounds);
+        this.changed.add(dragon.playerId);
+      }
     }
 
     // 4. Expire feedbacks
     this.feedbacks = this.feedbacks.filter((f) => now - f.createdAt < f.durationMs);
 
+    if (this.tickCount % 200 === 0) {
+      for (const [k, t] of this.cooldowns) if (t <= now) this.cooldowns.delete(k);
+      for (const [k, times] of this.userTimes) if (now - times[times.length-1] >= 60000) this.userTimes.delete(k);
+      for (const [k, t] of this.recentAnonymous) if (t <= this.clock.now()) this.recentAnonymous.delete(k);
+    }
     // 5. Periodic LOD refresh
     if (this.tickCount % 10 === 0) {
-      this.recomputeLodTiers(now);
+      this.lodDirty = true;
     }
   }
 
   private updateSpotlight(now: number): void {
     if (!this.activeSpotlight && this.spotlightQueue.length > 0 && this.spotlightEnabled) {
-      const next = this.spotlightQueue.shift()!;
+      // Age out of tier priority so a stream of high-tier gifts cannot starve older entries.
+      let index = 0;
+      for (const [i, item] of this.spotlightQueue.entries()) {
+        if (now - item.receivedAt >= 15000 && item.receivedAt < this.spotlightQueue[index].receivedAt) index = i;
+      }
+      const next = this.spotlightQueue.splice(index, 1)[0];
+      this.lodDirty = true;
+      this.changed.add(next.playerId);
+      this.ledger.transition(next, "playing");
       const dragon = this.dragons.get(next.playerId);
       const returnX = dragon ? dragon.x : this.layoutConfig.anchors.hatchPoint.x;
       const returnY = dragon ? dragon.y : this.layoutConfig.anchors.hatchPoint.y + 80;
@@ -623,7 +849,7 @@ export class DragonWorld {
         returnY,
       };
 
-      if (dragon) {
+      if (dragon && dragon.state !== "egg") {
         dragon.state = "spotlight";
         dragon.stateStartedAt = now;
         dragon.stateDurationMs = totalMs;
@@ -645,7 +871,9 @@ export class DragonWorld {
     const revealMs = sp.request.unlockKey ? Math.min(2400, total * 0.3) : 0;
 
     if (elapsed >= total) {
-      if (dragon) {
+      this.changed.add(sp.request.playerId);
+      this.ledger.transition(sp.request, "completed");
+      if (dragon?.state === "spotlight") {
         dragon.state = "idle";
         dragon.stateStartedAt = now;
         dragon.stateDurationMs = 2500;
@@ -688,6 +916,7 @@ export class DragonWorld {
         d.stage = "hatchling";
         d.level = 1;
         d.state = "happy";
+        this.grantExp(d, 0, now);
         d.stateStartedAt = now;
         d.stateDurationMs = 2500;
         this.addFeedback({
@@ -793,6 +1022,8 @@ export class DragonWorld {
       return b.lastCommandAt - a.lastCommandAt;
     });
 
+    this.visible = list.slice(0, 40);
+    this.lodDirty = false;
     for (let i = 0; i < list.length; i++) {
       if (i < this.gameConfig.maxHighlightedDragons) {
         list[i].lodTier = "highlighted";
@@ -804,15 +1035,21 @@ export class DragonWorld {
     }
   }
 
-  public getSnapshot(): WorldSnapshot {
-    const now = this.clock.now();
+  public getSnapshot(displayOnly = false): WorldSnapshot {
+    const now = this.now();
     const phase = this.gameConfig.cyclePhases[this.phaseIndex];
-    const dragons = Array.from(this.dragons.values());
+    if (this.lodDirty) this.recomputeLodTiers(now);
+    const dragons = displayOnly ? this.visible : Array.from(this.dragons.values());
     const instructionIndex =
       Math.floor(now / 1000 / this.gameConfig.instructionRotateSec) %
       Math.max(1, this.commandsConfig.commands.length);
 
     return {
+      boss: phase.id === "boss" || phase.id === "reward" ? {
+        hp: this.bossHp, maxHp: this.bossMax,
+        leaders: [...this.damage].sort((a,b) => b[1]-a[1]).slice(0,3)
+          .map(([id, damage]) => ({name:this.dragons.get(id)!.displayName, damage})),
+      } : undefined,
       tick: this.tickCount,
       now,
       cycleNumber: this.cycleNumber,
@@ -829,7 +1066,7 @@ export class DragonWorld {
       spotlightQueue: [...this.spotlightQueue],
       unknownGiftLog: [...this.unknownGiftLog],
       stats: {
-        totalProfiles: dragons.length,
+        totalProfiles: this.dragons.size,
         activeDragons: dragons.length,
         highlightedCount: dragons.filter((d) => d.lodTier === "highlighted").length,
         detailedCount: dragons.filter((d) => d.lodTier !== "compact").length,

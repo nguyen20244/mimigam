@@ -10,7 +10,12 @@ function field(value: unknown): string {
 export function parseTikFinity(raw: string, config: GiftsConfig): LiveEvent | null {
   let frame;
   try {
-    frame = JSON.parse(raw);
+    // Numeric TikTok IDs may exceed the safe integer range. Preserve the original digits.
+    frame = JSON.parse(raw, (key: string, value: unknown, context?: {source?: string}) => {
+      if (["userId", "msgId", "groupId"].includes(key) && typeof value === "number" &&
+          !Number.isSafeInteger(value) && context?.source && /^\d+$/.test(context.source)) return context.source;
+      return value;
+    });
   } catch {
     return null;
   }
@@ -40,8 +45,13 @@ export function parseTikFinity(raw: string, config: GiftsConfig): LiveEvent | nu
   const repeat = Number(data.repeatCount ?? 1);
   if (!Number.isSafeInteger(repeat) || repeat < 1 || repeat > 99999) return null;
   const coins = Number(data.diamondCount);
+  const id = field(data.msgId) || field(data.groupId);
+  const time = field(data.createTime) || field(data.timestamp);
+  const eventId = id ? "tikfinity:gift:" + id
+    : time ? JSON.stringify(["gift", user, giftId || name, repeat, time])
+    : "untracked:" + base.eventId;
   return {
-    ...base, type: "gift", giftId, repeat, streakEnd: true,
+    ...base, eventId, type: "gift", giftId, repeat, streakEnd: true,
     giftName: mapping?.aliases[0] || name || "Quà #" + giftId,
     coins: Number.isSafeInteger(coins) && coins > 0 ? coins : mapping?.expectedCoins ?? 0,
   };

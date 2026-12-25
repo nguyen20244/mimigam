@@ -1,6 +1,6 @@
 export type DragonSpecies = "fire" | "ice" | "forest";
 
-export type DragonStage = "egg" | "hatchling" | "young" | "teen";
+export type DragonStage = "egg" | "hatchling" | "young" | "teen" | "ancient" | "celestial" | "emperor";
 
 export type DragonState =
   | "egg"
@@ -124,6 +124,7 @@ export interface UnlockDefinition {
 
 export interface GiftMappingEntry {
   tiktokIds?: string[];
+  presentation?: { label: string; icon: string; hue: number };
   giftKey: string;
   aliases: string[];
   expectedCoins: number;
@@ -148,6 +149,10 @@ export interface GiftsConfig {
 }
 
 export interface GiftSpotlightRequest {
+  sentAt?: number;
+  ackOnly?: boolean;
+  replay?: boolean;
+  sourceIds?: string[];
   eventId: string;
   playerId: string;
   dragonId: string;
@@ -224,6 +229,7 @@ export interface VisualFeedback {
 }
 
 export interface WorldSnapshot {
+  boss?: { hp: number; maxHp: number; leaders: { name: string; damage: number }[] };
   tick: number;
   now: number;
   cycleNumber: number;

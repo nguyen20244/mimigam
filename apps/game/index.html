@@ -41,26 +41,69 @@
         height: 100% !important;
         display: block;
       }
+      #tribute {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        container-type: inline-size;
+        z-index: 2;
+        background: #100e26;
+        transition: opacity .35s ease;
+      }
+      #tribute-caption {
+        position: absolute;
+        inset: auto 0 0;
+        padding: 18% 13% 45%;
+        text-align: center;
+        background: linear-gradient(transparent, #0c0b22ed 47%, #09081b);
+        color: #ffdf96;
+        font-weight: 800;
+        font-size: 3.4cqw;
+        letter-spacing: .27em;
+        text-shadow: 0 2px 8px #100925;
+      }
+      #tribute-name {
+        display: block;
+        margin: .1em 0;
+        font: 800 8cqw/1.2 "Baloo 2", system-ui, sans-serif;
+        letter-spacing: normal;
+        color: white;
+        overflow-wrap: anywhere;
+      }
+      #tribute-gift { letter-spacing: .04em; color: #ffe9ca; }
+      #sound-toggle {
+        position: absolute; z-index: 5; top: 6px; left: 6px;
+        color: white; background: #17152fe6; border: 1px solid #ffc965;
+        padding: 7px 12px; border-radius: 20px; cursor: pointer;
+      }
+      #gift-shower {
+        position: absolute; inset: 0; pointer-events: none; z-index: 3;
+        container-type: inline-size;
+      }
+      #gift-shower span {
+        position: absolute; top: 58%; font-size: 7cqw;
+        animation: rise 1.75s ease-out both;
+        filter: drop-shadow(0 2px 6px #15163280);
+      }
+      @keyframes rise {
+        0% { opacity: 0; transform: scale(.2); }
+        25% { opacity: 1; }
+        100% { opacity: 0; transform: translateY(-65cqw) rotate(var(--spin)); }
+      }
     </style>
   </head>
   <body>
     <div id="game-root">
-      <video
-        id="gift-video-layer"
-        playsinline
-        muted
-        style="
-          display: none;
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          pointer-events: none;
-          z-index: 2;
-          mix-blend-mode: screen;
-        "
-      ></video>
+      <button id="sound-toggle" hidden>Bật âm thanh</button>
+      <div id="gift-shower" aria-hidden="true"></div>
+      <div id="tribute" hidden>
+        <video id="gift-video-layer" playsinline muted style="width:100%;height:100%;object-fit:cover"></video>
+        <div id="tribute-caption">
+          CẢM ƠN
+          <strong id="tribute-name"></strong>
+          <span id="tribute-gift"></span>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
