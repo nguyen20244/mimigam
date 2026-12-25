@@ -1,3 +1,4 @@
+import { connectTikFinity } from "./tikfinity.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,8 +30,10 @@ const commandsConfig = loadJson<CommandsConfig>("config/commands.json");
 const giftsConfig = loadJson<GiftsConfig>("config/gifts.json");
 
 const world = new DragonWorld(gameConfig, layoutConfig, commandsConfig, undefined, giftsConfig);
-world.seedDemoDragons(20);
-world.setTestMode(true);
+const liveMode = process.env.DRAGONVERSE_LIVE === "1";
+world.setTestMode(!liveMode);
+if (!liveMode) world.seedDemoDragons(20);
+const tikfinity = liveMode ? connectTikFinity(giftsConfig, evt => world.handleEvent(evt)) : null;
 
 const simAdapter = new SimulationAdapter(2500);
 const manualAdapter = new ManualAdapter();
@@ -51,12 +54,21 @@ simAdapter.onStatus((s) => {
 });
 manualAdapter.onEvent((evt) => world.handleEvent(evt));
 
-await manualAdapter.start();
-await simAdapter.start();
+if (!liveMode) {
+  await manualAdapter.start();
+  await simAdapter.start();
+}
 
 const fastify = Fastify({ logger: false });
 await fastify.register(cors, {
   origin: [/^http:\/\/127\.0\.0\.1(:\d+)?$/, /^http:\/\/localhost(:\d+)?$/],
+});
+
+fastify.addHook("onRequest", async (req, reply) => {
+  const route = req.routeOptions.url;
+  if (liveMode && (route?.startsWith("/api/manual/") || route === "/api/simulation/toggle" || route === "/api/control/seed")) {
+    return reply.code(403).send({ error: "Đã khóa mô phỏng khi LIVE" });
+  }
 });
 
 const wss = new WebSocketServer({ noServer: true });
@@ -113,6 +125,7 @@ fastify.get("/api/status", async () => {
     fps: clientFps,
     memoryMb: Math.round(mem.rss / 1024 / 1024),
     simStatus,
+    tikfinity,
     overlayEnabled,
     overlayMockUi,
     snapshotStats: snap.stats,

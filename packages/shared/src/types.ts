@@ -123,6 +123,7 @@ export interface UnlockDefinition {
 }
 
 export interface GiftMappingEntry {
+  tiktokIds?: string[];
   giftKey: string;
   aliases: string[];
   expectedCoins: number;

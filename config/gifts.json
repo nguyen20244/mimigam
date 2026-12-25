@@ -4,6 +4,7 @@
   "giftMappings": [
     {
       "giftKey": "rose",
+      "tiktokIds": ["5655"],
       "aliases": ["Rose", "Hoa hồng", "Hoa hong"],
       "expectedCoins": 1,
       "tier": "A",
@@ -14,6 +15,7 @@
     },
     {
       "giftKey": "finger_heart",
+      "tiktokIds": ["5487"],
       "aliases": ["Finger Heart", "Trái tim bằng tay"],
       "expectedCoins": 5,
       "tier": "A",
@@ -24,6 +26,7 @@
     },
     {
       "giftKey": "perfume",
+      "tiktokIds": ["5658"],
       "aliases": ["Perfume", "Nước hoa"],
       "expectedCoins": 20,
       "tier": "B",
@@ -34,6 +37,7 @@
     },
     {
       "giftKey": "doughnut",
+      "tiktokIds": ["5879"],
       "aliases": ["Doughnut", "Bánh donut"],
       "expectedCoins": 30,
       "tier": "B",
@@ -44,6 +48,7 @@
     },
     {
       "giftKey": "hand_heart",
+      "tiktokIds": ["5660", "6968"],
       "aliases": ["Hand Heart", "Tim tay"],
       "expectedCoins": 100,
       "tier": "B",
@@ -54,9 +59,11 @@
     },
     {
       "giftKey": "money_gun",
+      "tiktokIds": ["7168"],
       "aliases": ["Money Gun", "Súng bắn tiền"],
       "expectedCoins": 500,
       "tier": "C",
+      "videoUrl": "/effects/galaxy.webm",
       "effect": "stage_fireworks",
       "personalXp": 60,
       "spotlightSeconds": 12,
@@ -64,9 +71,11 @@
     },
     {
       "giftKey": "galaxy",
+      "tiktokIds": ["11046"],
       "aliases": ["Galaxy", "Ngân hà"],
       "expectedCoins": 1000,
       "tier": "C",
+      "videoUrl": "/effects/galaxy.webm",
       "effect": "personal_space_gate",
       "personalXp": 100,
       "spotlightSeconds": 15,
@@ -74,9 +83,11 @@
     },
     {
       "giftKey": "whale_diving",
+      "tiktokIds": ["6820"],
       "aliases": ["Whale Diving", "Cá voi lặn"],
       "expectedCoins": 2150,
       "tier": "C",
+      "videoUrl": "/effects/galaxy.webm",
       "effect": "sky_glide",
       "personalXp": 180,
       "spotlightSeconds": 16,
@@ -84,9 +95,11 @@
     },
     {
       "giftKey": "lion",
+      "tiktokIds": ["6369"],
       "aliases": ["Lion", "Sư tử"],
       "expectedCoins": 29999,
       "tier": "D",
+      "videoUrl": "/effects/crown.webm",
       "effect": "legendary_dragon_entrance",
       "personalXp": 500,
       "spotlightSeconds": 12,
@@ -94,9 +107,11 @@
     },
     {
       "giftKey": "tiktok_universe",
+      "tiktokIds": ["9101", "9072"],
       "aliases": ["TikTok Universe", "Vũ trụ TikTok"],
       "expectedCoins": 44999,
       "tier": "D",
+      "videoUrl": "/effects/crown.webm",
       "effect": "universe_grand_stage",
       "personalXp": 800,
       "spotlightSeconds": 12,

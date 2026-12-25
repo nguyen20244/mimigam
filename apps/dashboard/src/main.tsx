@@ -24,6 +24,7 @@ interface StatusData {
   isPaused: boolean;
   weather: string;
   isTestMode: boolean;
+  tikfinity: { connected: boolean; comments: number; gifts: number; lastGiftId: string } | null;
   activeSpotlight: {
     request: {
       senderDisplayName: string;
@@ -55,7 +56,7 @@ function App() {
         setMockUi(data.overlayMockUi);
       }
     } catch {
-      // server offline
+      setStatus(null);
     }
   };
 
@@ -138,7 +139,8 @@ function App() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <strong>Xem trước 9:16</strong>
           <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 6, background: "#ef4444", fontWeight: 700 }}>
-            TEST MODE
+            {!status ? "Chờ máy chủ" : status.isTestMode ? "TEST MODE" :
+              status.tikfinity?.connected ? "Đã nối TikFinity" : "Chờ TikFinity"}
           </span>
         </div>
         <div style={{ width: 360, height: 640, borderRadius: 14, overflow: "hidden", border: "2px solid #334155", background: "#000" }}>
@@ -197,18 +199,25 @@ function App() {
           </div>
         </Section>
 
+        {status?.tikfinity && (
+          <Section title="TikTok LIVE · TikFinity Desktop">
+            <p>{status.tikfinity.connected ? "Đã nối ứng dụng. Gõ RỒNG trên LIVE để kiểm tra." :
+              "Chưa kết nối. Mở TikFinity Desktop trên máy này. Đang tự thử lại…"}</p>
+            <p>Bình luận nhận được {status.tikfinity.comments} · Quà {status.tikfinity.gifts} · ID quà gần nhất {status.tikfinity.lastGiftId || "—"}</p>
+          </Section>
+        )}
         {/* Playback & Weather */}
         <Section title="Điều khiển thế giới">
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button onClick={togglePause} style={btnStyle(status?.isPaused ? "#10b981" : "#f59e0b")}>
               {status?.isPaused ? "Tiếp tục game" : "Tạm dừng game"}
             </button>
-            <button
+            {status?.isTestMode && <button
               onClick={toggleSim}
               style={btnStyle(status?.simStatus.connected ? "#10b981" : "#475569")}
             >
               {status?.simStatus.connected ? "Mô phỏng tự động: ĐANG BẬT" : "Mô phỏng tự động: ĐANG TẮT"}
-            </button>
+            </button>}
             {(["clear", "aurora", "storm"] as const).map((w) => (
               <button
                 key={w}
@@ -221,7 +230,7 @@ function App() {
           </div>
         </Section>
 
-        {/* Manual Event Simulator */}
+        {status?.isTestMode && <>
         <Section title="Nhập tay bình luận kiểm thử (Adapter Manual)">
           <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
             <input
@@ -292,6 +301,7 @@ function App() {
             </button>
           </div>
         </Section>
+        </>}
       </div>
     </div>
   );

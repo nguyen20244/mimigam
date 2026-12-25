@@ -58,9 +58,33 @@ async function bootstrap(): Promise<void> {
   const videoEl = document.getElementById("gift-video-layer") as HTMLVideoElement | null;
   let activeVideoEventId: string | null = null;
 
+  function syncVideo(sp: WorldSnapshot["activeSpotlight"]) {
+    if (!videoEl) return;
+    const eventId = sp?.request.videoUrl ? sp.request.eventId : null;
+    if (eventId !== activeVideoEventId) {
+      activeVideoEventId = eventId;
+      videoEl.pause();
+      videoEl.style.display = "none";
+      if (sp?.request.videoUrl) {
+        videoEl.src = sp.request.videoUrl;
+        videoEl.loop = true;
+        videoEl.play().then(() => {
+          if (activeVideoEventId === eventId) videoEl.style.display = "block";
+        }).catch(() => {
+          // Keep the PixiJS effect if the browser cannot play this clip.
+        });
+      }
+    }
+    if (sp && eventId) {
+      const fade = Math.min(1, (latestSnapshot.now - sp.startedAt) / 400,
+        (sp.endsAt - latestSnapshot.now) / 600);
+      videoEl.style.opacity = String(Math.max(0, fade));
+    }
+  }
+
   // Local fallback world (used when standalone or before WS connects)
   const localWorld = new DragonWorld(gameConfig, layoutConfig, commandsConfig);
-  localWorld.seedDemoDragons(20);
+  if (!isObsMode) localWorld.seedDemoDragons(20);
 
   let latestSnapshot: WorldSnapshot = localWorld.getSnapshot();
   let wsConnected = false;
@@ -79,6 +103,7 @@ async function bootstrap(): Promise<void> {
           const msg = JSON.parse(ev.data as string);
           if (msg.type === "snapshot") {
             latestSnapshot = msg.payload as WorldSnapshot;
+            syncVideo(latestSnapshot.activeSpotlight);
           } else if (msg.type === "overlay" && !isObsMode) {
             if (!urlOverlayOverride || msg.enabled) {
               safeOverlay.setEnabled(Boolean(msg.enabled), Boolean(msg.mockUi ?? true));
@@ -92,6 +117,7 @@ async function bootstrap(): Promise<void> {
       };
       ws.onclose = () => {
         wsConnected = false;
+        syncVideo(null);
         setTimeout(connectWs, 3000);
       };
     } catch {
@@ -156,24 +182,8 @@ async function bootstrap(): Promise<void> {
     // Depth sort dragons by Y for 2.5D layering
     dragonLayer.children.sort((a, b) => a.y - b.y);
 
-    // Sync Fullscreen Gift Effect & optional <video> overlay
+    // Sync Fullscreen Gift Effect
     fullscreenEffect.sync(latestSnapshot, dtSec);
-    if (videoEl) {
-      const sp = latestSnapshot.activeSpotlight;
-      if (sp?.request.videoUrl && activeVideoEventId !== sp.request.eventId) {
-        activeVideoEventId = sp.request.eventId;
-        videoEl.src = sp.request.videoUrl;
-        videoEl.style.display = "block";
-        videoEl.currentTime = 0;
-        videoEl.play().catch(() => {
-          videoEl.style.display = "none";
-        });
-      } else if (!sp && activeVideoEventId !== null) {
-        activeVideoEventId = null;
-        videoEl.pause();
-        videoEl.style.display = "none";
-      }
-    }
 
     // Sync HUD
     hudLayer.sync(latestSnapshot, dtSec);

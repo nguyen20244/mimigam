@@ -202,8 +202,8 @@ export class DragonWorld {
     };
   }
 
-  public handleEvent(event: LiveEvent): void {
-    if (this.processedEventIds.has(event.eventId)) return;
+  public handleEvent(event: LiveEvent): boolean {
+    if (this.processedEventIds.has(event.eventId)) return false;
     this.processedEventIds.add(event.eventId);
     if (this.processedEventIds.size > 5000) {
       const first = this.processedEventIds.values().next().value;
@@ -215,11 +215,14 @@ export class DragonWorld {
     } else if (event.type === "gift") {
       this.handleGift(event);
     }
+    return true;
   }
 
   private findGiftMapping(giftName: string, giftId: string): GiftMappingEntry | null {
     const nameLower = giftName.trim().toLowerCase();
     const idLower = giftId.trim().toLowerCase();
+    const byId = this.giftsConfig.giftMappings.find(entry => entry.tiktokIds?.includes(idLower));
+    if (byId) return byId;
     for (const entry of this.giftsConfig.giftMappings) {
       if (entry.giftKey.toLowerCase() === idLower) return entry;
       if (entry.aliases.some((a) => a.toLowerCase() === nameLower)) return entry;
