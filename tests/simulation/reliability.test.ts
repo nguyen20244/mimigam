@@ -52,12 +52,12 @@ describe("LIVE recovery and scheduling", () => {
     const rose=gift("last");
     world.handleEvent(rose);
     expect(world.getSnapshot().spotlightQueue.reduce((n,r)=>n+r.spotlightSeconds,0)).toBeLessThanOrEqual(45);
-    expect(world.overflow).toBe(58);
+    expect(world.overflow).toBe(57);
     expect(world.getSnapshot().stats.giftsProcessed).toBe(61);
     world.setSpotlightEnabled(false);
     world.setSpotlightEnabled(true);
     expect(world.replay(rose.eventId)).toBe(true); advance(100);
-    expect(world.getSnapshot().activeSpotlight?.request.personalXp).toBe(0);
+    expect(world.getSnapshot().personalGifts[0]?.request.personalXp).toBe(0);
     expect(world.getSnapshot().stats.giftsProcessed).toBe(61);
   });
   it("limits simultaneous commands and per-user floods", () => {
@@ -100,7 +100,7 @@ describe("LIVE recovery and scheduling", () => {
       const fresh=new LiveStore(next,dir);
       expect(fresh.receive(lion)).toBe(false);
       expect(next.getSnapshot().dragons[0].hasCrown).toBe(true);
-      expect(next.getSnapshot().spotlightQueue).toHaveLength(1);
+      expect(next.getSnapshot().personalQueue).toHaveLength(1);
       expect(next.getSnapshot().activeSpotlight?.request.giftKey).toBe("lion");
       expect(next.waiting).toBe(1);
       next.setPaused(false);
@@ -119,24 +119,30 @@ describe("Regression tests for LIVE moderation", () => {
     expect(world.replay(first.eventId)).toBe(true);
     expect(world.replay(first.eventId)).toBe(false);
     world.handleEvent(gift("u"));
-    const queue=world.getSnapshot().spotlightQueue;
+    const queue=world.getSnapshot().personalQueue;
     expect(queue).toHaveLength(2);
     expect(queue.find(r=>r.replay)).toMatchObject({personalXp:0,giftCount:1});
     expect(queue.find(r=>!r.replay)).toMatchObject({personalXp:2,giftCount:1});
     expect(world.getSnapshot().dragons[0].exp).toBe(4);
   });
 
-  it("admits Lion after 11 Roses without orphaning displaced gifts", () => {
+  it("admits Lion after 11 Roses without displacing any flowers", () => {
     const {world,gift,advance}=setup();
     for(let i=0;i<11;i++)world.handleEvent(gift(String(i)));
     world.handleEvent(gift("lion",6369));
     const queue=world.getSnapshot().spotlightQueue;
     expect(queue[0].giftKey).toBe("lion");
-    expect(queue.reduce((n,item)=>n+item.spotlightSeconds,0)).toBe(44);
-    expect(world.ledger.outstanding).toBe(3);
+    expect(queue.reduce((n,item)=>n+item.spotlightSeconds,0)).toBe(12);
+    expect(world.ledger.outstanding).toBe(0);
     advance(50);
     expect(world.getSnapshot().activeSpotlight?.request.giftKey).toBe("lion");
     expect(world.getSnapshot().stats.giftsProcessed).toBe(12);
+    expect(world.getSnapshot().personalGifts).toHaveLength(0);
+    advance(7000);
+    expect(world.getSnapshot().personalGifts).toHaveLength(5);
+    expect(world.getSnapshot().personalQueue).toHaveLength(6);
+    advance(12500);
+    expect(world.history.filter(r=>r.playback==="completed")).toHaveLength(12);
   });
 
   it("retains and resolves missed gifts beyond the last 100 across SQLite restarts", async () => {
@@ -263,4 +269,64 @@ it("preserves eggs off screen and displays the spotlight player with 1000 profil
   expect(screen.dragons).toHaveLength(40);
   expect(screen.dragons[0].playerId).toBe("tiktok:egg");
   expect(screen.stats.totalProfiles).toBe(1041);
+});
+
+it("shares a garden with chat, freezes personal time and prevents replay rewards",()=>{
+  const {world,chat,gift,advance}=setup();
+  chat("guest","TRỒNG");
+  chat("guest","HOA");
+  const rose=gift("a",5655,3);
+  world.handleEvent(rose);
+  world.handleEvent(gift("a",5487));
+  advance(100);
+  const snap=world.getSnapshot();
+  expect(snap.garden.flowers).toBe(4);
+  expect(snap.dragons).toHaveLength(1);
+  expect(snap.dragons[0].flowerUntil).toBe(snap.now + 59950);
+  expect(snap.personalGifts).toHaveLength(1);
+  world.setPaused(true);
+  advance(5000);
+  world.setPaused(false);
+  expect(world.getSnapshot().personalGifts[0].request.giftKey).toBe("rose");
+  advance(4000);
+  expect(world.getSnapshot().personalGifts[0]).toMatchObject({variant:1,request:{giftKey:"finger_heart"}});
+  advance(5000);
+  expect(world.replay(rose.eventId)).toBe(true);
+  advance(100);
+  expect(world.getSnapshot().garden.flowers).toBe(4);
+  expect(world.getSnapshot().dragons[0].flowerUntil).toBe(snap.now + 59950);
+});
+
+it("finishes a burst of 100 Roses within 51 seconds while keeping every receipt",()=>{
+  const {world,gift,advance}=setup();
+  for(let i=0;i<100;i++) world.handleEvent(gift("crowd"+i));
+  advance(50);
+  expect(world.getSnapshot().personalGifts).toHaveLength(5);
+  advance(50950);
+  expect(world.history.filter(r=>r.playback==="completed")).toHaveLength(100);
+  expect(world.getSnapshot().garden.flowers).toBe(100);
+  expect(world.overflow).toBe(0);
+});
+
+it("cycles through all eight rose poses independently of other gifts",()=>{
+  const {world,gift,advance}=setup();
+  for(let i=0;i<9;i++){
+    world.handleEvent(gift("one"));
+    advance(50);
+    expect(world.getSnapshot().personalGifts[0].variant).toBe(i%8);
+    advance(4000);
+    world.handleEvent(gift("one",5487));
+    advance(5100);
+  }
+});
+
+it("remembers both free and gifted flowers on recall across saves",()=>{
+  const {world,gift,chat,advance}=setup();
+  world.handleEvent(gift("a",5655,2));
+  chat("tiktok:a","TRỒNG");
+  advance(4200);
+  const next=setup();
+  next.world.restoreState(world.saveState());
+  next.chat("tiktok:a");
+  expect(next.world.getSnapshot().feedbacks.some(f=>f.text.includes("3 hoa"))).toBe(true);
 });

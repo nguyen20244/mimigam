@@ -1,3 +1,4 @@
+import { bloom, butterfly, heart } from "./GiftArt.js";
 import { Container, Graphics } from "pixi.js";
 import type { DragonEntity } from "@dragonverse/shared";
 import { SPECIES_CONFIG } from "@dragonverse/shared";
@@ -26,8 +27,110 @@ export class DragonSprite extends Container {
   private smoothScale = 1;
   private initialized = false;
 
+  private petals = new Graphics();
+  private prop = new Graphics();
+
+  public wearFlower(on: boolean) {
+    this.petals.visible = on;
+  }
+
+  // Only called on the presentation copy. Its pose never changes the simulation.
+  public perform(key: string, p: number, variant: number) {
+    const g = this.prop.clear();
+    const wave = Math.sin(Math.PI * p);
+    this.bodyGroup.scale.set(1);
+    this.drawEyes(p < .29 || (variant === 7 && p < .58) ? "normal" : "happy");
+    this.bodyGroup.y = -4 * Math.abs(Math.sin(p * Math.PI * (3 + variant%3)));
+    this.shadow.visible = false;
+    this.auraGfx.visible = false;
+    if (key === "rose") {
+      const approach = Math.max(0, 1 - p * 3);
+      const bow = Math.sin(Math.PI * Math.min(1, Math.max(0, (p-.34)*2)));
+      const sneeze = Math.max(0,1-Math.abs(p-.61)*10);
+      this.head.rotation = .43*bow;
+      this.petals.visible = p > .8;
+      let x = 28 + 24*approach, y = -6 - 17*approach;
+      let size = 8;
+      switch (variant) {
+        case 1: // Sniff, then sneeze a small flame
+          this.head.rotation = -.32*bow+.48*sneeze;
+          if (sneeze) {
+            g.moveTo(31,-10).lineTo(33+30*sneeze,-15).lineTo(40,-6).fill(0xff6431);
+            g.ellipse(36,-10,7*sneeze,3).fill(0xffec87);
+          }
+          break;
+        case 2: // Flower crown and blush
+          this.petals.visible = p>.3;
+          this.head.rotation = .23*Math.sin(p*14);
+          g.ellipse(12,-6,6,3).fill({color:0xff6d9a,alpha:wave});
+          break;
+        case 3: // Offer the flower to the viewer
+          size += 9*bow;
+          this.head.rotation = -.12*bow;
+          if (bow>0) heart(g,41,-28,8*bow);
+          break;
+        case 4: // Cuddle
+          x -= 29*bow;
+          y += 12*bow;
+          this.wingFront.rotation = -.9*bow;
+          this.bodyGroup.rotation = -.38*bow;
+          break;
+        case 5: // Plant a seedling
+          this.head.rotation = 0;
+          y += 21*bow;
+          x -= 9*bow;
+          if (bow>0) {
+            g.moveTo(31,17).lineTo(31,17-23*bow).stroke({width:2,color:0x32b374});
+            bloom(g,31,17-23*bow,7*bow);
+          }
+          break;
+        case 6: // Chase a windblown rose
+          this.head.rotation = -.25*wave;
+          x += 9*Math.sin(16*p);
+          y -= 13*Math.abs(Math.sin(12*p));
+          this.bodyGroup.x = 10*Math.sin(14*p);
+          break;
+        case 7: // A butterfly lands on the nose
+          this.head.rotation = -.25*bow+.4*sneeze;
+          butterfly(g,30+18*(1-bow),-21-12*(1-bow),p*4);
+          break;
+      }
+      if (!this.petals.visible) {
+        g.moveTo(x,y).lineTo(x+16,y-7).stroke({width:2,color:0x69fbb0});
+        bloom(g,x+16,y-7,size);
+      }
+    } else if (key === "finger_heart") {
+      g.ellipse(12,-6,5,2.6).fill({color:0xff5785,alpha:wave});
+      this.head.rotation = -.16*wave;
+      for (let i=0;i<=variant;i++) {
+        const t = p*1.45-i*.2;
+        if (t>0 && t<1) heart(g,33+21*t,-6-25*t,12*Math.sin(t*Math.PI));
+      }
+    } else if (key === "perfume") {
+      this.wingFront.rotation = .7*Math.sin(27*p);
+      this.bodyGroup.y -= 12*wave;
+      for (let i=0;i<6;i++) bloom(g,-34+i*14,14+10*wave,4*wave,i%2?0xff88cb:0xa88aff);
+      butterfly(g,41+7*Math.sin(p*12),-9+5*Math.cos(p*9),p*5);
+    } else if (key === "doughnut") {
+      const bite = Math.min(1,p*2.6);
+      const r = Math.min(11,45*(1-bite));
+      if (r>0) {
+        const x = 30+29*(1-bite), y = -7-18*Math.abs(Math.sin(Math.PI*bite*2));
+        g.circle(x,y,r).fill(0xf8b151).circle(x,y,r*.8).fill(0xff89af)
+          .circle(x,y,r*.32).fill(0x392044);
+        for(let i=0;i<6;i++) g.circle(x+.59*r*Math.sin(i+p*18),y+.59*r*Math.cos(i+p*18),1).fill(0xfff6b1);
+      }
+      this.torso.scale.set(1+.36*bite*wave);
+      const roll = Math.min(1,Math.max(0,(p-.48)*2.4));
+      this.bodyGroup.rotation = Math.PI*2*roll;
+      this.bodyGroup.y -= 10*Math.sin(Math.PI*roll);
+    }
+  }
+
   constructor(entity: DragonEntity) {
     super();
+    bloom(this.petals, 6, -33, 8);
+    this.petals.visible = false;
     this.species = entity.species;
     this.stage = entity.stage;
 
@@ -118,6 +221,11 @@ export class DragonSprite extends Container {
       }
       wing.moveTo(-3, -2).quadraticCurveTo(-11, -34, -23, -32)
         .quadraticCurveTo(-37, -29, -46, -16).stroke({ color: cfg.accentColor, width: 3 });
+      wing.moveTo(-38,-19).quadraticCurveTo(-31,-29,-24,-28)
+        .lineTo(-32,-13).closePath().fill({color:0xffffff,alpha:.22});
+      for (const [x,y,r] of [[-27,-19,1.6],[-24,-15,1],[-15,-10,1.3]]) {
+        wing.circle(x,y,r).fill({color:0xfff9d9,alpha:.85});
+      }
       wing.poly([-25, -31, -21, -39, -19, -30]).fill(0xfff1be);
     }
     this.wingBack.position.set(8, -6);
@@ -126,6 +234,10 @@ export class DragonSprite extends Container {
     this.torso.clear();
     this.torso.ellipse(0, 4, 20, 16).fill(cfg.primaryColor).stroke(outline);
     this.torso.ellipse(4, 7, 13, 10).fill(cfg.bellyColor);
+    for (const y of [5,9,13]) {
+      this.torso.moveTo(-5,y).quadraticCurveTo(3,y+4,14,y-1)
+        .stroke({color:cfg.secondaryColor,alpha:.38,width:1.15});
+    }
     this.torso.roundRect(-12, 14, 8, 12, 4).fill(cfg.primaryColor);
     this.torso.roundRect(4, 14, 8, 12, 4).fill(cfg.primaryColor);
 
@@ -133,7 +245,7 @@ export class DragonSprite extends Container {
       this.torso.ellipse(x + 5, 24, 6, 3).fill(cfg.secondaryColor);
       this.torso.poly([x + 7, 23, x + 13, 26, x + 7, 26]).fill(0xfffada);
     }
-    for (const child of this.head.removeChildren()) if (child !== this.eyes) child.destroy();
+    for (const child of this.head.removeChildren()) if (child !== this.eyes && child !== this.petals && child !== this.prop) child.destroy();
     const headBase = new Graphics();
     headBase.poly([10, -24, -13, -30, -6, -19, -16, -20, 0, -4, -8, -6, 8, 2])
       .fill(cfg.secondaryColor).stroke(outline);
@@ -149,6 +261,11 @@ export class DragonSprite extends Container {
       headBase.ellipse(10, -30, 5, 10).fill(0xa7f3d0);
       headBase.ellipse(18, -28, 4, 8).fill(0x34d399);
     }
+    headBase.moveTo(1,-15).quadraticCurveTo(3,-26,15,-25)
+      .quadraticCurveTo(7,-22,6,-15).closePath().fill({color:0xffffff,alpha:.32});
+    headBase.moveTo(1,-11).quadraticCurveTo(9,2,26,-7)
+      .quadraticCurveTo(9,6,1,-11).fill({color:0x492756,alpha:.27});
+    headBase.ellipse(11,-7,4,2.1).fill({color:0xff869d,alpha:.78});
     headBase.ellipse(24, -6, 9, 4.5).fill(cfg.bellyColor);
     headBase.circle(29, -12, 1.3).fill(0x17152f);
     headBase.moveTo(21, -7).quadraticCurveTo(26, -4, 32, -8).stroke(outline);
@@ -176,8 +293,8 @@ export class DragonSprite extends Container {
         .fill(0xffc445).stroke(outline);
       headBase.poly([7,-36,12,-45,17,-36,12,-30]).fill(0x22edff).stroke(outline);
     }
-    this.head.addChild(headBase, this.eyes);
-    this.drawEyes("normal");
+    this.head.addChild(headBase, this.eyes, this.prop, this.petals);
+    this.drawEyes(this.animPhase % 3.4 < .12 ? "happy" : "normal");
   }
 
   private drawEyes(mood: "normal" | "happy"): void {
@@ -190,7 +307,8 @@ export class DragonSprite extends Container {
       this.eyes.ellipse(19, -14, 5, 5.8).fill(0xffffff).stroke({ color: 0x17152f, width: 1.3 });
       this.eyes.ellipse(20, -14, 3.9, 5).fill(SPECIES_CONFIG[this.species].accentColor);
       this.eyes.ellipse(20, -14, 2.5, 4).fill(0x10142d);
-      this.eyes.circle(21, -16, 1.5).fill(0xffffff);
+      this.eyes.circle(21, -16, 1.6).fill(0xffffff);
+      this.eyes.circle(19,-12,.85).fill(0xd5faff);
     }
   }
 
@@ -230,7 +348,8 @@ export class DragonSprite extends Container {
       this.redrawParts();
     }
 
-    this.animPhase += dtSec;
+    const pace = entity.personality === "lazy" ? .72 : entity.personality === "agile" ? 1.24 : 1;
+    this.animPhase += dtSec * pace;
 
     if (!this.initialized) {
       this.smoothX = entity.x;
@@ -303,6 +422,8 @@ export class DragonSprite extends Container {
     this.breathGfx.clear();
     this.breathGfx.visible = false;
     this.bodyGroup.rotation = 0;
+    this.head.rotation = entity.state === "idle" ? .07*Math.sin(t*2.5) : 0;
+    this.torso.scale.y = entity.state === "idle" ? 1+.035*Math.sin(t*2.5) : 1;
 
     if (entity.state === "spotlight") {
       this.bodyGroup.y = -18 + Math.sin(t * 5) * 7;
@@ -316,13 +437,13 @@ export class DragonSprite extends Container {
       this.wingBack.rotation = -Math.sin(t * 14) * 0.55;
       this.tail.rotation = Math.sin(t * 6) * 0.15;
       this.shadow.scale.set(0.65);
-      this.drawEyes("normal");
+      this.drawEyes(this.animPhase % 3.4 < .12 ? "happy" : "normal");
     } else if (entity.state === "walk") {
       this.bodyGroup.y = Math.abs(Math.sin(t * 8)) * -5;
       this.wingFront.rotation = Math.sin(t * 4) * 0.1;
       this.wingBack.rotation = 0;
       this.tail.rotation = Math.sin(t * 8) * 0.2;
-      this.drawEyes("normal");
+      this.drawEyes(this.animPhase % 3.4 < .12 ? "happy" : "normal");
     } else if (entity.state === "happy" || entity.state === "evolve") {
       this.bodyGroup.y = Math.abs(Math.sin(t * 9)) * -10;
       this.wingFront.rotation = Math.sin(t * 10) * 0.35;
@@ -340,13 +461,13 @@ export class DragonSprite extends Container {
         .lineTo(entity.facing * (28 + len), 6)
         .closePath()
         .fill({ color: cfg.primaryColor, alpha: 0.75 });
-      this.drawEyes("normal");
+      this.drawEyes(this.animPhase % 3.4 < .12 ? "happy" : "normal");
     } else {
       this.bodyGroup.y = Math.sin(t * 2.5) * 2;
       this.wingFront.rotation = Math.sin(t * 2.5) * 0.08;
       this.wingBack.rotation = 0;
       this.tail.rotation = Math.sin(t * 2) * 0.12;
-      this.drawEyes("normal");
+      this.drawEyes(this.animPhase % 3.4 < .12 ? "happy" : "normal");
     }
   }
 }

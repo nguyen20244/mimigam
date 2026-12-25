@@ -4,6 +4,16 @@
   "maxGlobalCommandsPerSecond": 40,
   "commands": [
     {
+      "id": "plant", "action": "garden", "label": "TRỒNG",
+      "keywords": ["trồng","trong","hoa","tưới","tuoi"],
+      "cooldownSec": 10, "hint": "GÕ TRỒNG ĐỂ THÊM HOA"
+    },
+    {
+      "id": "butterfly", "action": "garden", "label": "BƯỚM",
+      "keywords": ["bướm","buom","vườn","vuon"],
+      "cooldownSec": 10, "hint": "GÕ BƯỚM ĐỂ GỌI BƯỚM"
+    },
+    {
       "id": "dragon",
       "label": "RỒNG",
       "keywords": ["rồng", "rong", "rồng ơi", "rong oi"],

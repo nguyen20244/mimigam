@@ -17,3 +17,10 @@ it("maps the five large gifts to separate clips", () => {
   const clips = gifts.giftMappings.map(g => g.videoUrl).filter(Boolean);
   expect(new Set(clips).size).toBe(5);
 });
+
+it.each(["chirp","crunch","sneeze","flap"])("ships a short character sound for %s", action=>{
+  const size=statSync("apps/game/public/sounds/dragon-"+action+".wav").size;
+  // Mono 24 kHz PCM, 16 bits, between 0.3 and 0.8 seconds.
+  expect(size-44).toBeGreaterThan(14400);
+  expect(size-44).toBeLessThan(38400);
+});

@@ -57,6 +57,9 @@ interface StatusData {
       unlockLabel?: string;
     };
   } | null;
+  personalPlaying: number;
+  personalWaiting: number;
+  flowers: number;
   spotlightQueueLength: number;
   unknownGiftCount: number;
 }
@@ -365,7 +368,8 @@ function App() {
                   ? `${status.activeSpotlight.request.senderDisplayName} – ${status.activeSpotlight.request.giftDisplayName} (Bậc ${status.activeSpotlight.request.tier})`
                   : "Trống"}
               </strong>{" "}
-              • Hàng đợi: <strong>{status?.spotlightQueueLength ?? 0}</strong> • Quà chưa map:{" "}
+              • Quà nhỏ đang hiện <strong>{status?.personalPlaying ?? 0}/5</strong> · Chờ {status?.personalWaiting ?? 0} · Vườn {status?.flowers ?? 0} hoa<br />
+              • Hàng đợi sân khấu: <strong>{status?.spotlightQueueLength ?? 0}</strong> • Quà chưa map:{" "}
               <strong>{status?.unknownGiftCount ?? 0}</strong>
             </span>
             {status?.activeSpotlight && (

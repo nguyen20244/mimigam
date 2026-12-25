@@ -1,6 +1,7 @@
 import { GiftLedger } from "./giftLedger.js";
 import type {
   ActiveSpotlight,
+  PersonalGift,
   CommandsConfig,
   DragonEntity,
   DragonPersonality,
@@ -21,6 +22,10 @@ import type {
 import { SystemClock } from "@dragonverse/shared";
 import { clampPointToRect, getCombinedPlayableBounds } from "@dragonverse/layout";
 import { matchCommand, sanitizeDisplayName } from "@dragonverse/moderation";
+
+const personalKeys = new Set(["rose", "finger_heart", "perfume", "doughnut", "hand_heart"]);
+const isPersonal = (r: GiftSpotlightRequest) => personalKeys.has(r.giftKey);
+const PERSONAL_LIMIT = 100;
 
 const SPECIES_LIST: DragonSpecies[] = ["fire", "ice", "forest"];
 const PERSONALITIES: DragonPersonality[] = ["agile", "lazy", "curious"];
@@ -104,6 +109,9 @@ export class DragonWorld {
   public profilesSaved() { this.changed.clear(); }
   private feedbacks: VisualFeedback[] = [];
   private activeSpotlight: ActiveSpotlight | null = null;
+  private personalQueue: GiftSpotlightRequest[] = [];
+  private personalGifts: PersonalGift[] = [];
+  private garden = { flowers: 0, butterfliesUntil: 0 };
   private spotlightQueue: GiftSpotlightRequest[] = [];
   private unknownGiftLog: Array<{ giftName: string; coins: number; ts: number }> = [];
 
@@ -167,7 +175,7 @@ export class DragonWorld {
     const original = this.ledger.get(eventId);
     if (!original || this.isPaused || !this.enabled ||
         original.playback === "queued" || original.playback === "playing" ||
-        this.queueSeconds() + original.spotlightSeconds > this.queueBudget) return false;
+        (isPersonal(original) ? this.personalQueue.length >= PERSONAL_LIMIT : this.queueSeconds() + original.spotlightSeconds > this.queueBudget)) return false;
 
     const replay = {
       ...original,
@@ -179,7 +187,7 @@ export class DragonWorld {
       giftDisplayName: "Phát lại · " + original.giftDisplayName,
     };
     this.ledger.transition(replay, "queued");
-    this.spotlightQueue.push(replay);
+    (isPersonal(replay) ? this.personalQueue : this.spotlightQueue).push(replay);
     return true;
   }
 
@@ -220,6 +228,7 @@ export class DragonWorld {
       commandTimes: this.commandTimes, limited: this.limited, replayNumber: this.replayNumber,
       dragons: includeRecords ? [...this.dragons.values()] : [], history: includeRecords ? this.ledger.all() : [],
       pending: this.pending,
+      personalQueue: this.personalQueue, personalGifts: this.personalGifts, garden: this.garden,
       queue: this.spotlightQueue, active: this.activeSpotlight, volume: this.volume,
       paused: this.isPaused, enabled: this.enabled, now: this.now(), overflow: this.overflow,
       phaseIndex: this.phaseIndex, phaseElapsedSec: this.phaseElapsedSec, cycleNumber: this.cycleNumber,
@@ -244,9 +253,14 @@ export class DragonWorld {
       this.ledger.add(row, row.playback ?? (row.ackOnly ? "missed" : "completed"));
     }
     for (const req of data.queue) this.ledger.transition(req, "queued");
+    for (const req of data.personalQueue ?? []) this.ledger.transition(req, "queued");
+    for (const item of data.personalGifts ?? []) this.ledger.transition(item.request, "playing");
     if (data.active) this.ledger.transition(data.active.request, "playing");
     this.pending = data.pending;
-    this.spotlightQueue = data.queue;
+    this.spotlightQueue = data.queue.filter(r => !isPersonal(r));
+    this.personalQueue = data.personalQueue ?? data.queue.filter(isPersonal);
+    this.personalGifts = data.personalGifts ?? [];
+    this.garden = data.garden ?? { flowers: 0, butterfliesUntil: 0 };
     this.activeSpotlight = data.active;
     this.spotlightEnabled = data.enabled;
     this.volume = data.volume;
@@ -270,6 +284,10 @@ export class DragonWorld {
   public setSpotlightEnabled(enabled: boolean): void {
     this.spotlightEnabled = enabled;
     if (!enabled) {
+      for (const item of this.personalGifts) this.ledger.transition(item.request, "missed");
+      this.personalGifts = [];
+      for (const item of this.personalQueue) this.ledger.transition(item, "missed");
+      this.personalQueue = [];
       for (const item of this.spotlightQueue) this.ledger.transition(item, "missed");
       this.spotlightQueue = [];
     }
@@ -512,13 +530,19 @@ export class DragonWorld {
     };
 
     this.ledger.add(request);
+    if (request.giftKey === "rose") {
+      dragon.rosesPlanted = (dragon.rosesPlanted ?? 0) + repeat;
+      this.garden.flowers += repeat;
+    }
     if (!this.spotlightEnabled) {
       this.ledger.transition(request, "missed");
       return;
     }
 
     // Combo grouping: merge with existing queued item from same sender + same giftKey
-    const existingQueued = this.spotlightQueue.find(
+    const personal = isPersonal(request);
+    const queue = personal ? this.personalQueue : this.spotlightQueue;
+    const existingQueued = queue.find(
       (q) => !q.replay && q.playerId === request.playerId && q.giftKey === request.giftKey
     );
     if (existingQueued) {
@@ -530,14 +554,14 @@ export class DragonWorld {
         existingQueued.coinValue += request.coinValue;
       }
     } else {
-      if (!this.reserveTime(request)) {
+      if (personal ? queue.length >= PERSONAL_LIMIT : !this.reserveTime(request)) {
         // XP, unlock and acknowledgement already granted. Host can replay from history.
         this.overflow++;
         this.ledger.transition(request, "missed");
         return;
       }
-      this.spotlightQueue.push(request);
-      this.spotlightQueue.sort(
+      queue.push(request);
+      if (!personal) queue.sort(
         (a, b) => TIER_RANK[b.tier] - TIER_RANK[a.tier] || a.receivedAt - b.receivedAt
       );
     }
@@ -562,6 +586,25 @@ export class DragonWorld {
     const sanitized = sanitizeDisplayName(event.displayName, event.userId);
     let dragon = this.dragons.get(event.userId);
 
+    if (cmd.action === "garden") {
+      const key = event.userId + ":garden";
+      if ((this.cooldowns.get(key) ?? 0) > now) return;
+      this.cooldowns.set(key, now + cmd.cooldownSec * 1000);
+      this.commandTimes.push(now);
+      this.commandsProcessed++;
+      if (cmd.id === "plant") {
+        this.garden.flowers++;
+        if (dragon) {
+          dragon.rosesPlanted = (dragon.rosesPlanted ?? 0) + 1;
+          this.changed.add(dragon.playerId);
+        }
+      }
+      this.garden.butterfliesUntil = now + 5000;
+      this.addFeedback({ type: "command_ack", x: 520, y: 1080,
+        text: sanitized.displayName + (cmd.id === "plant" ? " trồng thêm hoa!" : " gọi bướm về!"),
+        createdAt: now, durationMs: 1800 });
+      return;
+    }
     if (!dragon && cmd.id !== "dragon") {
       this.addFeedback({
         type: "command_ack",
@@ -649,7 +692,9 @@ export class DragonWorld {
           type: "recall",
           x: dragon.x,
           y: dragon.y - 70,
-          text: `✨ ${dragon.displayName} trở về!`,
+          text: dragon.rosesPlanted
+            ? `Chào ${dragon.displayName}! Bạn đã trồng ${dragon.rosesPlanted} hoa`
+            : `✨ ${dragon.displayName} trở về!`,
           species: dragon.species,
           createdAt: now,
           durationMs: 1800,
@@ -796,6 +841,7 @@ export class DragonWorld {
     }
 
     // 2. Spotlight state machine
+    this.updatePersonal(now);
     this.updateSpotlight(now);
 
     // 3. Keep visible dragons moving even after their owners stop typing.
@@ -823,7 +869,42 @@ export class DragonWorld {
     }
   }
 
+  private updatePersonal(now: number) {
+    for (const item of this.personalGifts) {
+      if (now >= item.endsAt) {
+        this.ledger.transition(item.request, "completed");
+        this.lodDirty = true;
+      }
+    }
+    this.personalGifts = this.personalGifts.filter(item => now < item.endsAt);
+    const big = this.activeSpotlight;
+    // Let the video finish, then use its remaining caption time for a batch.
+    if (!this.spotlightEnabled || (big?.request.videoUrl && now < big.startedAt + 7000) ||
+        (!big && this.spotlightQueue.length)) return;
+    // Choose once per batch so simultaneous arrivals leave together.
+    const rush = this.personalQueue.length >= 10;
+    while (this.personalGifts.length < 5) {
+      const index = this.personalQueue.findIndex(r =>
+        !this.personalGifts.some(g => g.request.playerId === r.playerId));
+      if (index < 0) break;
+      const request = this.personalQueue.splice(index, 1)[0];
+      const d = this.dragons.get(request.playerId);
+      const rose = request.giftKey === "rose";
+      const variant = rose ? (d?.rosePose ?? 0) % 8 : (d?.celebrations ?? 0) % 3;
+      if (d && !request.replay) {
+        d.celebrations = ((d.celebrations ?? 0) + 1) % 3;
+        if (rose) d.rosePose = (variant + 1) % 8;
+        if (request.giftKey === "rose") d.flowerUntil = now + 60000;
+        this.changed.add(d.playerId);
+      }
+      this.personalGifts.push({request, variant, startedAt: now, endsAt: now + (rush ? 2400 : request.spotlightSeconds * 1000)});
+      this.ledger.transition(request, "playing");
+      this.lodDirty = true;
+    }
+  }
+
   private updateSpotlight(now: number): void {
+    if (!this.activeSpotlight && this.personalGifts.length) return;
     if (!this.activeSpotlight && this.spotlightQueue.length > 0 && this.spotlightEnabled) {
       // Age out of tier priority so a stream of high-tier gifts cannot starve older entries.
       let index = 0;
@@ -1012,10 +1093,12 @@ export class DragonWorld {
 
   private recomputeLodTiers(now: number): void {
     const spotlightPlayerId = this.activeSpotlight?.request.playerId;
+    const performers = new Set(this.personalGifts.map(g => g.request.playerId));
     const list = Array.from(this.dragons.values());
     list.sort((a, b) => {
       if (a.playerId === spotlightPlayerId) return -1;
       if (b.playerId === spotlightPlayerId) return 1;
+      if (performers.has(a.playerId) !== performers.has(b.playerId)) return performers.has(a.playerId) ? -1 : 1;
       const aHot = a.highlightedUntil > now || a.state === "egg" ? 1 : 0;
       const bHot = b.highlightedUntil > now || b.state === "egg" ? 1 : 0;
       if (aHot !== bHot) return bHot - aHot;
@@ -1059,11 +1142,15 @@ export class DragonWorld {
       instructionIndex,
       isTestMode: this.isTestMode,
       isPaused: this.isPaused,
+      effectsEnabled: this.spotlightEnabled,
       weather: this.weather,
       dragons,
       feedbacks: this.feedbacks,
       activeSpotlight: this.activeSpotlight,
       spotlightQueue: [...this.spotlightQueue],
+      personalGifts: [...this.personalGifts],
+      personalQueue: [...this.personalQueue],
+      garden: {...this.garden},
       unknownGiftLog: [...this.unknownGiftLog],
       stats: {
         totalProfiles: this.dragons.size,

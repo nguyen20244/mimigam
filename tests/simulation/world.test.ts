@@ -77,7 +77,7 @@ describe("DragonWorld Spotlight & Presentation", () => {
     world.step(50);
 
     let snap = world.getSnapshot();
-    expect(snap.activeSpotlight?.request.giftKey).toBe("rose");
+    expect(snap.personalGifts[0]?.request.giftKey).toBe("rose");
 
     // 2. While Rose is running, send Galaxy (Tier C) twice from u2 (combo) + unknown gift from u3
     world.handleEvent({

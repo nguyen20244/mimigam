@@ -86,10 +86,13 @@ function frame() {
   if (snap.activeSpotlight) {
     snap.activeSpotlight = { ...snap.activeSpotlight, request: { ...snap.activeSpotlight.request, sourceIds: undefined } };
   }
+  snap.personalGifts = snap.personalGifts.map(g => ({ ...g, request: {...g.request, sourceIds: undefined} }));
+  const waitingNames = snap.personalQueue.map(r => r.senderDisplayName);
+  snap.personalQueue = [];
   snap.spotlightQueue = snap.spotlightQueue.map(r => ({ ...r, sourceIds: undefined }));
   snap.feedbacks = snap.feedbacks.slice(-12);
   snap.unknownGiftLog = [];
-  return { type: "snapshot", payload: snap, volume: world.volume };
+  return { type: "snapshot", payload: snap, waitingNames, volume: world.volume };
 }
 
 const wss = new WebSocketServer({ noServer: true });
@@ -172,6 +175,9 @@ fastify.get<{Querystring:{offset?:string}}>("/api/status", async req => {
     weather: snap.weather,
     isTestMode: snap.isTestMode,
     activeSpotlight: snap.activeSpotlight && { ...snap.activeSpotlight, request: { ...snap.activeSpotlight.request, sourceIds: undefined } },
+    personalPlaying: snap.personalGifts.length,
+    personalWaiting: snap.personalQueue.length,
+    flowers: snap.garden.flowers,
     spotlightQueueLength: snap.spotlightQueue.length,
     unknownGiftCount: snap.unknownGiftLog.length,
   };

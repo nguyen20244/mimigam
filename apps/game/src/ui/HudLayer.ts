@@ -222,7 +222,7 @@ export class HudLayer extends Container {
     );
   }
 
-  public sync(snapshot: WorldSnapshot, dtSec = 1 / 60): void {
+  public sync(snapshot: WorldSnapshot, dtSec = 1 / 60, playing = false): void {
     this.headerText.text = `DRAGONVERSE LIVE – CHU KỲ ${snapshot.cycleNumber}`;
     this.testBadge.visible = snapshot.isTestMode;
 
@@ -262,6 +262,7 @@ export class HudLayer extends Container {
       }
     }
     this.syncSpotlightStage(snapshot);
+    this.labelLayer.visible = this.feedbackLayer.visible = !playing && !snapshot.personalGifts.length;
     this.syncNameplates(snapshot, dtSec);
     this.syncFeedbacks(snapshot);
   }
@@ -363,6 +364,7 @@ export class HudLayer extends Container {
     };
 
     for (const d of snapshot.dragons) {
+      if (snapshot.personalGifts.some(g => g.request.playerId === d.playerId)) continue;
       if (d.lodTier !== "highlighted" && d.state !== "spotlight") continue;
       activeIds.add(d.id);
 

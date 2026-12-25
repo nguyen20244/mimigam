@@ -4,7 +4,7 @@
   "giftMappings": [
     {
       "giftKey": "rose",
-      "presentation": { "label": "Hoa hồng bay · chuông trong", "icon": "🌹", "hue": 0 },
+      "presentation": { "label": "Rồng ngậm hoa · chuông trong", "icon": "🌹", "hue": 0 },
       "tiktokIds": ["5655"],
       "aliases": ["Rose", "Hoa hồng", "Hoa hong"],
       "expectedCoins": 1,
@@ -16,7 +16,7 @@
     },
     {
       "giftKey": "finger_heart",
-      "presentation": { "label": "Tim hồng · hai tiếng bật", "icon": "💕", "hue": 0 },
+      "presentation": { "label": "Rồng gửi tim · hai tiếng bật", "icon": "💕", "hue": 0 },
       "tiktokIds": ["5487"],
       "aliases": ["Finger Heart", "Trái tim bằng tay"],
       "expectedCoins": 5,
@@ -28,38 +28,38 @@
     },
     {
       "giftKey": "perfume",
-      "presentation": { "label": "Ánh sao · xịt nước hoa", "icon": "✨", "hue": 0 },
+      "presentation": { "label": "Vườn bướm · xịt nước hoa", "icon": "✨", "hue": 0 },
       "tiktokIds": ["5658"],
       "aliases": ["Perfume", "Nước hoa"],
       "expectedCoins": 20,
       "tier": "B",
       "effect": "radiant_trail",
       "personalXp": 12,
-      "spotlightSeconds": 8,
+      "spotlightSeconds": 5,
       "unlock": { "key": "trail_sparkle", "label": "Vệt sáng pha lê", "permanent": false, "durationSec": 120 }
     },
     {
       "giftKey": "doughnut",
-      "presentation": { "label": "Bánh xoay · tiếng nảy", "icon": "🍩", "hue": 0 },
+      "presentation": { "label": "Rồng ăn bánh · tiếng nảy", "icon": "🍩", "hue": 0 },
       "tiktokIds": ["5879"],
       "aliases": ["Doughnut", "Bánh donut"],
       "expectedCoins": 30,
       "tier": "B",
       "effect": "happy_spin",
       "personalXp": 15,
-      "spotlightSeconds": 9,
+      "spotlightSeconds": 5,
       "unlock": null
     },
     {
       "giftKey": "hand_heart",
-      "presentation": { "label": "Tim đỏ · nhịp tim", "icon": "❤️", "hue": 0 },
+      "presentation": { "label": "Đôi rồng · nhịp tim", "icon": "❤️", "hue": 0 },
       "tiktokIds": ["5660", "6968"],
       "aliases": ["Hand Heart", "Tim tay"],
       "expectedCoins": 100,
       "tier": "B",
       "effect": "elemental_arc",
       "personalXp": 30,
-      "spotlightSeconds": 10,
+      "spotlightSeconds": 5,
       "unlock": { "key": "badge_heart", "label": "Dấu ấn Trái Tim", "permanent": true }
     },
     {

@@ -187,7 +187,18 @@ export interface ActiveSpotlight {
   returnY: number;
 }
 
+export interface PersonalGift {
+  request: GiftSpotlightRequest;
+  startedAt: number;
+  endsAt: number;
+  variant: number;
+}
+
 export interface DragonEntity {
+  rosePose?: number;
+  rosesPlanted?: number;
+  flowerUntil?: number;
+  celebrations?: number;
   id: string;
   playerId: string;
   displayName: string;
@@ -239,11 +250,15 @@ export interface WorldSnapshot {
   instructionIndex: number;
   isTestMode: boolean;
   isPaused: boolean;
+  effectsEnabled: boolean;
   weather: "clear" | "aurora" | "meteor" | "storm";
   dragons: DragonEntity[];
   feedbacks: VisualFeedback[];
   activeSpotlight: ActiveSpotlight | null;
   spotlightQueue: GiftSpotlightRequest[];
+  personalGifts: PersonalGift[];
+  personalQueue: GiftSpotlightRequest[];
+  garden: { flowers: number; butterfliesUntil: number };
   unknownGiftLog: Array<{ giftName: string; coins: number; ts: number }>;
   stats: {
     totalProfiles: number;

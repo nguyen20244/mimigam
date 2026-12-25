@@ -1,4 +1,6 @@
-import { presentGift, setVolume } from "./ui/GiftSound.js";
+import { IslandPlay } from "./ui/IslandPlay.js";
+import { PersonalStage } from "./ui/PersonalStage.js";
+import { presentGift, setVolume, syncPersonalSound } from "./ui/GiftSound.js";
 import { Application, Container } from "pixi.js";
 import type {
   CommandsConfig,
@@ -53,8 +55,13 @@ async function bootstrap(): Promise<void> {
   const safeOverlay = new SafeZoneOverlay(layoutConfig);
   safeOverlay.setEnabled(initialOverlay, isPreviewMode || initialOverlay);
 
-  app.stage.addChild(islandMap, fullscreenEffect, dragonLayer, hudLayer, safeOverlay);
+  const islandPlay = new IslandPlay();
+  const personalStage = new PersonalStage();
+  app.stage.addChild(islandMap, fullscreenEffect, dragonLayer, islandPlay, hudLayer, personalStage, safeOverlay);
 
+  let pageStarted = 0;
+  let pageIndex = 0;
+  const waiting = document.getElementById("waiting")!;
   const tribute = document.getElementById("tribute")!;
   const videoEl = document.getElementById("gift-video-layer") as HTMLVideoElement;
   const sender = document.getElementById("tribute-name")!;
@@ -98,6 +105,7 @@ async function bootstrap(): Promise<void> {
     videoEl.currentTime = elapsed;
     tribute.style.opacity = "1";
     videoEl.play().then(() => {
+      if (latestSnapshot.personalGifts.length) { videoEl.pause(); return; }
       if (activeVideoEventId !== eventId) return;
       videoEl.style.display = "block";
       tribute.hidden = false;
@@ -132,6 +140,18 @@ async function bootstrap(): Promise<void> {
             latestSnapshot = msg.payload as WorldSnapshot;
             if (typeof msg.volume === "number") setVolume(msg.volume);
             syncVideo(latestSnapshot.isPaused ? null : latestSnapshot.activeSpotlight);
+            if (latestSnapshot.isPaused || latestSnapshot.personalGifts.length || latestSnapshot.activeSpotlight || !latestSnapshot.effectsEnabled) islandPlay.cancel();
+            syncPersonalSound(latestSnapshot);
+            const names: string[] = msg.waitingNames ?? latestSnapshot.personalQueue.map(r => r.senderDisplayName);
+            waiting.hidden = !names.length || latestSnapshot.isPaused;
+            if (!names.length) pageStarted = 0;
+            else if (!pageStarted || latestSnapshot.now - pageStarted >= 1800) {
+              pageIndex = pageStarted ? (pageIndex + 2) % names.length : 0;
+              pageStarted = latestSnapshot.now;
+            }
+            if (pageIndex >= names.length) pageIndex = 0;
+            waiting.textContent = "Cảm ơn " + names.slice(pageIndex,pageIndex+2).join(", ") + " · Đang chờ " + names.length;
+            if (latestSnapshot.personalGifts.length && !tribute.hidden) { videoEl.pause(); hideTribute(); }
           } else if (msg.type === "overlay" && !isObsMode) {
             if (!urlOverlayOverride || msg.enabled) {
               safeOverlay.setEnabled(Boolean(msg.enabled), Boolean(msg.mockUi ?? true));
@@ -146,6 +166,9 @@ async function bootstrap(): Promise<void> {
       ws.onclose = () => {
         wsConnected = false;
         syncVideo(null);
+        islandPlay.cancel();
+        syncPersonalSound();
+        waiting.hidden = true;
         setTimeout(connectWs, 3000);
       };
     } catch {
@@ -209,17 +232,24 @@ async function bootstrap(): Promise<void> {
         dragonLayer.addChild(sprite);
         dragonSprites.set(d.id, sprite);
       }
+      sprite.scale.set(1);
+      sprite.rotation = sprite.zIndex = 0;
       sprite.sync(d, dtSec);
+      sprite.alpha = latestSnapshot.personalGifts.length ? .32 : 1;
+      sprite.wearFlower((d.flowerUntil ?? 0) > latestSnapshot.now);
+      sprite.visible = !latestSnapshot.personalGifts.some(g => g.request.playerId === d.playerId);
     }
 
+    const playing = islandPlay.sync(latestSnapshot, dragonSprites);
     // Depth sort dragons by Y for 2.5D layering
-    dragonLayer.children.sort((a, b) => a.y - b.y);
+    dragonLayer.children.sort((a, b) => a.zIndex - b.zIndex || a.y - b.y);
 
     // Sync Fullscreen Gift Effect
     fullscreenEffect.sync(latestSnapshot, dtSec);
 
     // Sync HUD
-    hudLayer.sync(latestSnapshot, dtSec);
+    hudLayer.sync(latestSnapshot, dtSec, playing);
+    personalStage.sync(latestSnapshot, dtSec);
 
     // FPS telemetry
     fpsFrames++;
