@@ -1,0 +1,47 @@
+{
+  "cooldownPerCommand": true,
+  "maxCommandsPerUserPerMinute": 12,
+  "maxGlobalCommandsPerSecond": 40,
+  "commands": [
+    {
+      "id": "dragon",
+      "label": "RỒNG",
+      "keywords": ["rồng", "rong", "rồng ơi", "rong oi"],
+      "action": "spawn_or_recall",
+      "cooldownSec": 30,
+      "hint": "GÕ \"RỒNG\" ĐỂ NHẬN TRỨNG"
+    },
+    {
+      "id": "fly",
+      "label": "BAY",
+      "keywords": ["bay", "bay lên", "bay len"],
+      "action": "fly",
+      "cooldownSec": 15,
+      "hint": "GÕ \"BAY\" ĐỂ RỒNG BAY LƯỢN"
+    },
+    {
+      "id": "eat",
+      "label": "ĂN",
+      "keywords": ["ăn", "an", "kiếm ăn", "kiem an"],
+      "action": "eat",
+      "cooldownSec": 20,
+      "hint": "GÕ \"ĂN\" ĐỂ RỒNG TÌM THỨC ĂN"
+    },
+    {
+      "id": "fire",
+      "label": "LỬA",
+      "keywords": ["lửa", "lua", "phun lửa", "phun lua"],
+      "action": "element_skill",
+      "cooldownSec": 20,
+      "hint": "GÕ \"LỬA\" ĐỂ PHUN NGUYÊN TỐ"
+    },
+    {
+      "id": "attack",
+      "label": "ĐÁNH",
+      "keywords": ["đánh", "danh", "tấn công", "tan cong"],
+      "action": "attack",
+      "cooldownSec": 10,
+      "hint": "GÕ \"ĐÁNH\" ĐỂ TẤN CÔNG QUÁI"
+    }
+  ]
+}

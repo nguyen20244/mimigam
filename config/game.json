@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "targetFps": 30,
+  "maxFps": 60,
+  "logicTickHz": 20,
+  "qualityPreset": "medium",
+  "autoDowngradeFpsThreshold": 25,
+  "autoDowngradeDurationSec": 10,
+  "maxDetailedDragons": 25,
+  "maxHighlightedDragons": 8,
+  "highlightDurationSec": 15,
+  "eggHatchDurationSec": 10,
+  "instructionRotateSec": 8,
+  "expFormula": {
+    "base": 50,
+    "exponent": 1.5
+  },
+  "cyclePhases": [
+    { "id": "gather", "name": "Tập hợp", "durationSec": 60, "description": "Thu hút người mới, trứng nở hàng loạt" },
+    { "id": "explore", "name": "Khám phá", "durationSec": 180, "description": "Rồng kiếm ăn, thu tài nguyên, sự kiện nhỏ" },
+    { "id": "warning", "name": "Cảnh báo", "durationSec": 60, "description": "Đồng hồ đếm ngược Boss, trời tối dần" },
+    { "id": "boss", "name": "Boss", "durationSec": 180, "description": "Cả cộng đồng đánh Cự Long Hư Không" },
+    { "id": "reward", "name": "Thưởng", "durationSec": 60, "description": "Vinh danh top 3 và người mới" },
+    { "id": "rest", "name": "Nghỉ", "durationSec": 60, "description": "Đổi thời tiết, rồng tiến hóa, nhắc cách chơi" }
+  ]
+}

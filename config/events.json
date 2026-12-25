@@ -1,0 +1,8 @@
+{
+  "miniEvents": [
+    { "id": "meteor", "name": "Mưa Sao Băng", "durationSec": 25, "description": "Nhặt tinh thể năng lượng rơi trên đảo" },
+    { "id": "chest", "name": "Rương Kho Báu", "durationSec": 30, "description": "Gõ \"ĐÁNH\" để mở rương nhận EXP" },
+    { "id": "magic_rain", "name": "Mưa Phép Thuật", "durationSec": 25, "description": "Tăng tốc độ hồi phục và EXP cho toàn đảo" },
+    { "id": "minions", "name": "Quái Nhỏ Xâm Nhập", "durationSec": 35, "description": "Cùng rồng đẩy lùi bầy quái nhỏ" }
+  ]
+}

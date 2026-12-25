@@ -1,0 +1,112 @@
+{
+  "maxSpotlightSeconds": 45,
+  "maxTierDSeconds": 12,
+  "giftMappings": [
+    {
+      "giftKey": "rose",
+      "aliases": ["Rose", "Hoa hồng", "Hoa hong"],
+      "expectedCoins": 1,
+      "tier": "A",
+      "effect": "dragon_greeting",
+      "personalXp": 2,
+      "spotlightSeconds": 4,
+      "unlock": null
+    },
+    {
+      "giftKey": "finger_heart",
+      "aliases": ["Finger Heart", "Trái tim bằng tay"],
+      "expectedCoins": 5,
+      "tier": "A",
+      "effect": "heart_pose",
+      "personalXp": 5,
+      "spotlightSeconds": 5,
+      "unlock": null
+    },
+    {
+      "giftKey": "perfume",
+      "aliases": ["Perfume", "Nước hoa"],
+      "expectedCoins": 20,
+      "tier": "B",
+      "effect": "radiant_trail",
+      "personalXp": 12,
+      "spotlightSeconds": 8,
+      "unlock": { "key": "trail_sparkle", "label": "Vệt sáng pha lê", "permanent": false, "durationSec": 120 }
+    },
+    {
+      "giftKey": "doughnut",
+      "aliases": ["Doughnut", "Bánh donut"],
+      "expectedCoins": 30,
+      "tier": "B",
+      "effect": "happy_spin",
+      "personalXp": 15,
+      "spotlightSeconds": 9,
+      "unlock": null
+    },
+    {
+      "giftKey": "hand_heart",
+      "aliases": ["Hand Heart", "Tim tay"],
+      "expectedCoins": 100,
+      "tier": "B",
+      "effect": "elemental_arc",
+      "personalXp": 30,
+      "spotlightSeconds": 10,
+      "unlock": { "key": "badge_heart", "label": "Dấu ấn Trái Tim", "permanent": true }
+    },
+    {
+      "giftKey": "money_gun",
+      "aliases": ["Money Gun", "Súng bắn tiền"],
+      "expectedCoins": 500,
+      "tier": "C",
+      "effect": "stage_fireworks",
+      "personalXp": 60,
+      "spotlightSeconds": 12,
+      "unlock": { "key": "skin_gold_trim", "label": "Viền Vàng Sân Khấu", "permanent": true }
+    },
+    {
+      "giftKey": "galaxy",
+      "aliases": ["Galaxy", "Ngân hà"],
+      "expectedCoins": 1000,
+      "tier": "C",
+      "effect": "personal_space_gate",
+      "personalXp": 100,
+      "spotlightSeconds": 15,
+      "unlock": { "key": "aura_galaxy", "label": "Hào quang Ngân Hà", "permanent": true }
+    },
+    {
+      "giftKey": "whale_diving",
+      "aliases": ["Whale Diving", "Cá voi lặn"],
+      "expectedCoins": 2150,
+      "tier": "C",
+      "effect": "sky_glide",
+      "personalXp": 180,
+      "spotlightSeconds": 16,
+      "unlock": { "key": "aura_ocean", "label": "Hào quang Đại Dương", "permanent": true }
+    },
+    {
+      "giftKey": "lion",
+      "aliases": ["Lion", "Sư tử"],
+      "expectedCoins": 29999,
+      "tier": "D",
+      "effect": "legendary_dragon_entrance",
+      "personalXp": 500,
+      "spotlightSeconds": 12,
+      "unlock": { "key": "crown_legend", "label": "Vương Miện Huyền Thoại", "permanent": true }
+    },
+    {
+      "giftKey": "tiktok_universe",
+      "aliases": ["TikTok Universe", "Vũ trụ TikTok"],
+      "expectedCoins": 44999,
+      "tier": "D",
+      "effect": "universe_grand_stage",
+      "personalXp": 800,
+      "spotlightSeconds": 12,
+      "unlock": { "key": "skin_universe", "label": "Long Thần Vũ Trụ", "permanent": true }
+    }
+  ],
+  "fallback": {
+    "tier": "A",
+    "effect": "personal_thanks",
+    "personalXp": 1,
+    "spotlightSeconds": 5
+  }
+}

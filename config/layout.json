@@ -1,0 +1,31 @@
+{
+  "canvasWidth": 1080,
+  "canvasHeight": 1920,
+  "lowSpecWidth": 720,
+  "lowSpecHeight": 1280,
+  "occludedZones": {
+    "top": { "x": 0, "y": 0, "width": 1080, "height": 240, "label": "Tên kênh, số người xem, nút đóng" },
+    "bottom": { "x": 0, "y": 1250, "width": 1080, "height": 670, "label": "Khung chat, ô bình luận, nút quà & chia sẻ" },
+    "rightColumn": { "x": 950, "y": 960, "width": 130, "height": 290, "label": "Tim bay, combo quà, nút chức năng" },
+    "leftEdge": { "x": 0, "y": 240, "width": 100, "height": 1010, "label": "Mép trái (bị cắt trên màn hình dài)" },
+    "rightEdge": { "x": 980, "y": 240, "width": 100, "height": 720, "label": "Mép phải (bị cắt trên màn hình dài)" }
+  },
+  "safeZones": {
+    "zoneA": { "x": 100, "y": 240, "width": 880, "height": 720, "label": "Vùng vàng: hướng dẫn, trứng, Boss, tên nổi bật" },
+    "zoneB": { "x": 100, "y": 960, "width": 850, "height": 290, "label": "Vùng phụ: hành động rồng, không đặt chữ mép phải" },
+    "zoneC": { "x": 0, "y": 1250, "width": 1080, "height": 670, "label": "Vùng trang trí: nền đảo, mây, thác nước" }
+  },
+  "anchors": {
+    "headerY": 250,
+    "phaseBarY": 305,
+    "instructionY": 385,
+    "bossBarY": 340,
+    "bossCenter": { "x": 540, "y": 540 },
+    "hatchPoint": { "x": 540, "y": 710 },
+    "giftAlertArea": { "x": 120, "y": 460, "width": 760, "height": 120 }
+  },
+  "typography": {
+    "minReadablePx": 28,
+    "minTitlePx": 44
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "dragonverse-live",
+  "version": "2.0.0",
+  "private": true,
+  "description": "DRAGONVERSE LIVE v2.0 - Game mô phỏng tương tác thời gian thực cho livestream dọc 9:16",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,game,dash -c cyan,magenta,yellow \"npm run dev -w @dragonverse/server\" \"npm run dev -w @dragonverse/game\" \"npm run dev -w @dragonverse/dashboard\"",
+    "build": "npm run build -w @dragonverse/shared && npm run build -w @dragonverse/layout && npm run build -w @dragonverse/moderation && npm run build -w @dragonverse/event-adapters && npm run build -w @dragonverse/game-logic && npm run build -w @dragonverse/server && npm run build -w @dragonverse/game && npm run build -w @dragonverse/dashboard",
+    "start": "node apps/server/dist/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
