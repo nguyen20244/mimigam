@@ -33,6 +33,9 @@ async function bootstrap(): Promise<void> {
   const initialOverlay = urlOverlayOverride;
   const qualityParam = (params.get("quality") as QualityPreset) || gameConfig.qualityPreset;
 
+  const reducedMotion = params.get("fx") === "low" || qualityParam === "low" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   const root = document.getElementById("game-root")!;
 
   const app = new Application();
@@ -50,13 +53,13 @@ async function bootstrap(): Promise<void> {
   islandMap.setQuality(qualityParam);
 
   const dragonLayer = new Container();
-  const fullscreenEffect = new FullscreenGiftEffect();
+  const fullscreenEffect = new FullscreenGiftEffect(reducedMotion);
   const hudLayer = new HudLayer(layoutConfig, commandsConfig);
   const safeOverlay = new SafeZoneOverlay(layoutConfig);
   safeOverlay.setEnabled(initialOverlay, isPreviewMode || initialOverlay);
 
   const islandPlay = new IslandPlay();
-  const personalStage = new PersonalStage();
+  const personalStage = new PersonalStage(reducedMotion);
   app.stage.addChild(islandMap, fullscreenEffect, dragonLayer, islandPlay, hudLayer, personalStage, safeOverlay);
 
   let pageStarted = 0;
@@ -84,7 +87,11 @@ async function bootstrap(): Promise<void> {
     if (videoEl.duration - videoEl.currentTime < 0.45) tribute.style.opacity = "0";
   };
 
+  const bossUp = () => latestSnapshot.phase.id === "boss" && Boolean(latestSnapshot.boss?.hp);
+
   function syncVideo(sp: WorldSnapshot["activeSpotlight"]) {
+    // A full-frame video would cover the boss.
+    if (bossUp()) { videoEl.pause(); hideTribute(); }
     const eventId = sp?.request.eventId ?? null;
     if (eventId === activeVideoEventId) return;
     activeVideoEventId = eventId;
@@ -94,7 +101,7 @@ async function bootstrap(): Promise<void> {
     videoEl.onerror = null;
     videoEl.pause();
     hideTribute();
-    if (!sp?.request.videoUrl || elapsed >= 7) return;
+    if (!sp?.request.videoUrl || elapsed >= 7 || bossUp() || reducedMotion) return;
 
     const req = sp.request;
     sender.textContent = req.senderDisplayName;
@@ -105,7 +112,7 @@ async function bootstrap(): Promise<void> {
     videoEl.currentTime = elapsed;
     tribute.style.opacity = "1";
     videoEl.play().then(() => {
-      if (latestSnapshot.personalGifts.length) { videoEl.pause(); return; }
+      if (latestSnapshot.personalGifts.length || bossUp()) { videoEl.pause(); return; }
       if (activeVideoEventId !== eventId) return;
       videoEl.style.display = "block";
       tribute.hidden = false;

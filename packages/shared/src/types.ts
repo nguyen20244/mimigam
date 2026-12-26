@@ -124,7 +124,7 @@ export interface UnlockDefinition {
 
 export interface GiftMappingEntry {
   tiktokIds?: string[];
-  presentation?: { label: string; icon: string; hue: number };
+  presentation?: { label: string; icon: string; hue: number; name?: string; color?: string };
   giftKey: string;
   aliases: string[];
   expectedCoins: number;
@@ -188,6 +188,8 @@ export interface ActiveSpotlight {
 }
 
 export interface PersonalGift {
+  /** Other senders thanked in the same scene during a backlog. */
+  also?: GiftSpotlightRequest[];
   request: GiftSpotlightRequest;
   startedAt: number;
   endsAt: number;

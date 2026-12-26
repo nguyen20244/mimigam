@@ -4,7 +4,7 @@
   "giftMappings": [
     {
       "giftKey": "rose",
-      "presentation": { "label": "Rồng ngậm hoa · chuông trong", "icon": "🌹", "hue": 0 },
+      "presentation": { "label": "Rồng ngậm hoa · chuông trong", "icon": "🌹", "hue": 0, "name": "Hoa hồng", "color": "#ff97b3" },
       "tiktokIds": ["5655"],
       "aliases": ["Rose", "Hoa hồng", "Hoa hong"],
       "expectedCoins": 1,
@@ -16,7 +16,7 @@
     },
     {
       "giftKey": "finger_heart",
-      "presentation": { "label": "Rồng gửi tim · hai tiếng bật", "icon": "💕", "hue": 0 },
+      "presentation": { "label": "Rồng gửi tim · hai tiếng bật", "icon": "💕", "hue": 0, "name": "Tim nhỏ", "color": "#ffa4ec" },
       "tiktokIds": ["5487"],
       "aliases": ["Finger Heart", "Trái tim bằng tay"],
       "expectedCoins": 5,
@@ -28,7 +28,7 @@
     },
     {
       "giftKey": "perfume",
-      "presentation": { "label": "Vườn bướm · xịt nước hoa", "icon": "✨", "hue": 0 },
+      "presentation": { "label": "Vườn bướm · xịt nước hoa", "icon": "✨", "hue": 0, "name": "Nước hoa", "color": "#b8afff" },
       "tiktokIds": ["5658"],
       "aliases": ["Perfume", "Nước hoa"],
       "expectedCoins": 20,
@@ -40,7 +40,7 @@
     },
     {
       "giftKey": "doughnut",
-      "presentation": { "label": "Rồng ăn bánh · tiếng nảy", "icon": "🍩", "hue": 0 },
+      "presentation": { "label": "Rồng ăn bánh · tiếng nảy", "icon": "🍩", "hue": 0, "name": "Bánh vòng", "color": "#ffca80" },
       "tiktokIds": ["5879"],
       "aliases": ["Doughnut", "Bánh donut"],
       "expectedCoins": 30,
@@ -52,7 +52,7 @@
     },
     {
       "giftKey": "hand_heart",
-      "presentation": { "label": "Đôi rồng · nhịp tim", "icon": "❤️", "hue": 0 },
+      "presentation": { "label": "Đôi rồng · nhịp tim", "icon": "❤️", "hue": 0, "name": "Tim đôi", "color": "#ff8188" },
       "tiktokIds": ["5660", "6968"],
       "aliases": ["Hand Heart", "Tim tay"],
       "expectedCoins": 100,
@@ -64,7 +64,7 @@
     },
     {
       "giftKey": "money_gun",
-      "presentation": { "label": "Rồng vàng · xu leng keng", "icon": "🪙", "hue": 0 },
+      "presentation": { "label": "Rồng vàng · xu leng keng", "icon": "🪙", "hue": 0, "name": "Súng bắn tiền", "color": "#ffd166" },
       "tiktokIds": ["7168"],
       "aliases": ["Money Gun", "Súng bắn tiền"],
       "expectedCoins": 500,
@@ -77,7 +77,7 @@
     },
     {
       "giftKey": "galaxy",
-      "presentation": { "label": "Rồng băng · tinh thể ngân", "icon": "❄️", "hue": 0 },
+      "presentation": { "label": "Rồng băng · tinh thể ngân", "icon": "❄️", "hue": 0, "name": "Ngân hà", "color": "#a855f7" },
       "tiktokIds": ["11046"],
       "aliases": ["Galaxy", "Ngân hà"],
       "expectedCoins": 1000,
@@ -90,7 +90,7 @@
     },
     {
       "giftKey": "whale_diving",
-      "presentation": { "label": "Rồng biển · sóng và tiếng cá voi", "icon": "💧", "hue": 0 },
+      "presentation": { "label": "Rồng biển · sóng và tiếng cá voi", "icon": "💧", "hue": 0, "name": "Cá voi lặn", "color": "#22d3ee" },
       "tiktokIds": ["6820"],
       "aliases": ["Whale Diving", "Cá voi lặn"],
       "expectedCoins": 2150,
@@ -103,7 +103,7 @@
     },
     {
       "giftKey": "lion",
-      "presentation": { "label": "Rồng lửa · gầm trầm và lửa cháy", "icon": "🔥", "hue": 0 },
+      "presentation": { "label": "Rồng lửa · gầm trầm và lửa cháy", "icon": "🔥", "hue": 0, "name": "Sư tử", "color": "#ff8a3d" },
       "tiktokIds": ["6369"],
       "aliases": ["Lion", "Sư tử"],
       "expectedCoins": 29999,
@@ -116,7 +116,7 @@
     },
     {
       "giftKey": "tiktok_universe",
-      "presentation": { "label": "Rồng tím · gầm kép vang xa", "icon": "🌟", "hue": 0 },
+      "presentation": { "label": "Rồng tím · gầm kép vang xa", "icon": "🌟", "hue": 0, "name": "Vũ trụ TikTok", "color": "#c084fc" },
       "tiktokIds": ["9101", "9072"],
       "aliases": ["TikTok Universe", "Vũ trụ TikTok"],
       "expectedCoins": 44999,

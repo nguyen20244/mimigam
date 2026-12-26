@@ -2,14 +2,7 @@ import { Container, Graphics, Text } from "pixi.js";
 import type { DragonEntity, PersonalGift, WorldSnapshot } from "@dragonverse/shared";
 import { DragonSprite } from "../entities/DragonSprite.js";
 import { bloom, butterfly, heart } from "../entities/GiftArt.js";
-
-const gifts: Record<string, [string, number]> = {
-  rose: ["Hoa hồng", 0xff97b3],
-  finger_heart: ["Tim nhỏ", 0xffa4ec],
-  perfume: ["Nước hoa", 0xb8afff],
-  doughnut: ["Bánh vòng", 0xffca80],
-  hand_heart: ["Tim đôi", 0xff8188],
-};
+import { clipText, giftStyle } from "./giftPresentation.js";
 
 function label(size: number, fill: number, y: number) {
   const text = new Text({ style: { fontFamily: "Arial", fontSize: size, fontWeight: "bold", fill, stroke: {color:0x151432,width:5,join:"round"} } });
@@ -35,14 +28,14 @@ class Scene extends Container {
     this.scale.set(slot.size);
   }
 
-  constructor(d: DragonEntity, {request: r, variant}: PersonalGift) {
+  constructor(d: DragonEntity, {request: r, variant, also}: PersonalGift, private reduced = false) {
     super();
-    const [title, tint] = gifts[r.giftKey];
+    const {name: title, tint} = giftStyle(r.giftKey, r.giftDisplayName);
     const shadow = new Graphics().ellipse(0,23,89,13).fill({color:0x14213e,alpha:.24});
     const name = label(32,0xffffff,59);
     name.text = r.senderDisplayName;
     if (name.width > 246) name.style.fontSize = 27;
-    while (name.width > 246 && name.text.length > 1) name.text = Array.from(name.text).slice(0,-2).join("") + "…";
+    for (let n = 18; name.width > 246 && n > 4; n--) name.text = clipText(r.senderDisplayName, n);
     const caption = label(26,tint,94);
     caption.text = title + " × " + r.giftCount;
     if (caption.width > 245) caption.scale.set(245/caption.width);
@@ -56,22 +49,29 @@ class Scene extends Container {
       this.addChild(this.friend);
     }
     this.labels.addChild(name, caption, thanks);
+    if (also?.length) {
+      const more = label(24,0xffffff,128);
+      more.text = "Cảm ơn " + also.map(a => clipText(a.senderDisplayName, 8)).join(", ");
+      if (more.width > 330) more.scale.set(330/more.width);
+      this.labels.addChild(more);
+    }
     this.addChild(this.art, this.labels);
   }
 
   animate(d: DragonEntity, gift: PersonalGift, now: number, dt: number) {
-    const p = Math.min(1,Math.max(0,(now-gift.startedAt)/(gift.endsAt-gift.startedAt)));
+    const t = Math.min(1,Math.max(0,(now-gift.startedAt)/(gift.endsAt-gift.startedAt)));
+    const p = this.reduced ? .5 : t;
     const key = gift.request.giftKey;
     const pose: DragonEntity = {...d, x:0,y:0,state:"happy",facing:1,lodTier:"highlighted",
       stage:d.stage==="egg"?"hatchling":d.stage};
-    const flight = Math.min(1,p*6,(1-p)*6);
-    const land = flight*flight*(3-2*flight);
+    const flight = Math.min(1,t*6,(1-t)*6);
+    const land = this.reduced ? 1 : flight*flight*(3-2*flight);
     this.x += (d.x-this.x)*(1-land);
     this.y += (d.y-this.y)*(1-land) - 65*Math.sin(land*Math.PI);
     this.scale.set(.8+(this.scale.x-.8)*land);
     this.alpha = Math.min(1,flight*2);
     this.labels.alpha = this.art.alpha = land*land;
-    this.actor.sync(pose,dt);
+    this.actor.sync(pose,this.reduced ? 0 : dt);
     this.actor.perform(key,p,gift.variant);
     this.actor.scale.set(1.65);
     this.actor.x = key === "doughnut" ? -38+55*Math.min(1,p*2) : -12;
@@ -100,7 +100,7 @@ export class PersonalStage extends Container {
   private counter = label(28,0xfff4dc,1209);
   private flowers = -1;
 
-  constructor() {
+  constructor(private reduced = false) {
     super();
     this.counter.x = 525;
     this.addChild(this.bed,this.wings,this.counter);
@@ -133,10 +133,10 @@ export class PersonalStage extends Container {
         bloom(this.bed,213+(i*13%32)*20,1181-i%3*5,9,i%2?0xff7294:0xffc572);
     }
     this.wings.clear();
-    if (s.now < butterfliesUntil || flowers>=30) {
+    if (!this.reduced && (s.now < butterfliesUntil || flowers>=30)) {
       for (let i=0;i<5;i++) butterfly(this.wings,245+i*139+47*Math.sin(s.now/400+i),(s.personalGifts.length ? 1144 : 1120)+(s.personalGifts.length ? 6 : 28)*Math.cos(s.now/300+i),s.now/1000+i);
     }
-    if (flowers>=200) {
+    if (!this.reduced && flowers>=200) {
       const count = flowers>=1000 ? 32 : flowers>=500 ? 18 : 8;
       for (let i=0;i<count;i++) {
         const x=143+(i*293)%752+24*Math.sin(i+s.now/850);
@@ -151,21 +151,19 @@ export class PersonalStage extends Container {
         this.scenes.delete(id);
       }
     }
-    const cols = active.length===5 ? 3 : Math.min(2,active.length);
-    active.forEach((gift,i)=>{
+    const boss = s.phase.id === "boss" && Boolean(s.boss?.hp);
+    active.forEach(gift=>{
       const d = s.dragons.find(d=>d.playerId===gift.request.playerId);
       if (!d) return;
       const id = gift.request.eventId;
       let scene = this.scenes.get(id);
       if (!scene) {
-        scene = new Scene(d,gift);
+        scene = new Scene(d,gift,this.reduced);
         this.scenes.set(id,scene);
         this.addChild(scene);
       }
-      const row = Math.floor(i/cols);
-      const count = Math.min(cols,active.length-row*cols);
-      const scale = active.length===1 ? 1.86 : active.length===2 ? 1.46 : 1;
-      scene.place(525+(i%cols-(count-1)/2)*280*scale,active.length<=2 ? 894 : 763+row*254,scale,dt);
+      // Sit lower and smaller while the boss is on screen.
+      scene.place(525, boss ? 1000 : 894, boss ? 1.35 : 1.86, this.reduced ? 1 : dt);
       scene.animate(d,gift,s.now,dt);
     });
   }
