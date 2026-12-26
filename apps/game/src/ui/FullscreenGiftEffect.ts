@@ -1,139 +1,56 @@
 import { Container, Graphics } from "pixi.js";
 import type { WorldSnapshot } from "@dragonverse/shared";
+import { giftStyle } from "./giftPresentation.js";
 
-interface FullscreenParticle {
-  gfx: Graphics;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  scale: number;
-  phase: number;
-}
+const TIERS = { A: { radius: 100, count: 6 }, B: { radius: 130, count: 10 }, C: { radius: 165, count: 16 }, D: { radius: 220, count: 24 } };
 
-/**
- * Hiệu ứng trình diễn toàn màn hình 1080×1920 khi có quà tặng Spotlight.
- * Tự động chạy mượt trên WebGL (không cần file video ngoài), đồng thời hỗ trợ lớp <video> nếu có file .mp4/.webm.
- */
+/** Soft halo and a capped set of reused particles around the gifter's dragon only. */
 export class FullscreenGiftEffect extends Container {
-  private bgWash = new Graphics();
-  private beamsGfx = new Graphics();
-  private particleLayer = new Container();
-  private particles: FullscreenParticle[] = [];
-  private animTime = 0;
+  private halo = new Graphics();
+  private particles: Graphics[] = [];
+  private time = 0;
   private activeId: string | null = null;
 
-  constructor() {
+  constructor(private reduced = false) {
     super();
     this.visible = false;
-    this.addChild(this.bgWash, this.beamsGfx, this.particleLayer);
-
-    // Pre-allocate 36 reusable particles (zero GC churn)
-    for (let i = 0; i < 36; i++) {
-      const gfx = new Graphics();
-      gfx.circle(0, 0, 5 + (i % 4) * 2).fill(0xffffff);
-      this.particleLayer.addChild(gfx);
-      this.particles.push({
-        gfx,
-        x: ((i * 173) % 1080),
-        y: ((i * 251) % 1920),
-        vx: ((i % 5) - 2) * 18,
-        vy: -90 - (i % 6) * 35,
-        scale: 0.6 + (i % 4) * 0.25,
-        phase: i * 0.5,
-      });
+    this.addChild(this.halo);
+    for (let i = 0; i < 24; i++) {
+      const dot = new Graphics().circle(0, 0, 4 + (i % 3) * 2).fill(0xffffff);
+      this.particles.push(dot);
+      this.addChild(dot);
     }
   }
 
   public sync(snapshot: WorldSnapshot, dtSec: number): void {
     const sp = snapshot.activeSpotlight;
-    if (!sp) {
-      this.visible = false;
+    const dragon = sp && snapshot.dragons.find(d => d.playerId === sp.request.playerId);
+    this.visible = Boolean(sp && dragon);
+    if (!sp || !dragon) {
       this.activeId = null;
       return;
     }
-
-    this.visible = true;
-    this.animTime += dtSec;
-
-    const req = sp.request;
-    if (this.activeId !== req.eventId) {
-      this.activeId = req.eventId;
-      this.animTime = 0;
+    if (this.activeId !== sp.request.eventId) {
+      this.activeId = sp.request.eventId;
+      this.time = 0;
     }
-
-    const elapsed = Math.max(0, snapshot.now - sp.startedAt);
-    const remaining = Math.max(0, sp.endsAt - snapshot.now);
-
-    // Smooth fade-in (400ms) and fade-out (600ms)
-    const fadeIn = Math.min(1, elapsed / 400);
-    const fadeOut = Math.min(1, remaining / 600);
-    const intensity = Math.min(fadeIn, fadeOut);
-
-    const primaryColor =
-      req.tier === "D"
-        ? 0xffd166
-        : req.tier === "C"
-        ? 0xa855f7
-        : req.tier === "B"
-        ? 0x22d3ee
-        : 0xf472b6;
-    const secondaryColor =
-      req.tier === "D"
-        ? 0xff5a36
-        : req.tier === "C"
-        ? 0x22d3ee
-        : req.tier === "B"
-        ? 0x34d399
-        : 0xffd166;
-
-    // 1. Fullscreen ambient wash (1080×1920)
-    this.bgWash.clear();
-    const washAlpha = req.tier === "D" ? 0.26 : req.tier === "C" ? 0.2 : 0.12;
-    this.bgWash
-      .rect(0, 0, 1080, 1920)
-      .fill({ color: primaryColor, alpha: washAlpha * intensity });
-
-    // 2. Fullscreen sweeping light beams / pillars
-    this.beamsGfx.clear();
-    const beamCount = req.tier === "D" ? 6 : req.tier === "C" ? 4 : 2;
-    for (let i = 0; i < beamCount; i++) {
-      const sway = Math.sin(this.animTime * 1.6 + i * 1.3) * 140;
-      const topX = 180 + (i * 720) / Math.max(1, beamCount - 1) + sway;
-      const botX = topX - sway * 1.4;
-      const beamW = req.tier === "D" ? 130 : 90;
-      this.beamsGfx
-        .moveTo(topX - beamW * 0.4, 0)
-        .lineTo(topX + beamW * 0.4, 0)
-        .lineTo(botX + beamW, 1920)
-        .lineTo(botX - beamW, 1920)
-        .closePath()
-        .fill({
-          color: i % 2 === 0 ? primaryColor : secondaryColor,
-          alpha: (req.tier === "D" ? 0.16 : 0.11) * intensity,
-        });
-    }
-
-    // 3. Fullscreen rising glowing particles
-    const activeParticles = req.tier === "D" ? 36 : req.tier === "C" ? 26 : req.tier === "B" ? 16 : 10;
-    for (let i = 0; i < this.particles.length; i++) {
-      const p = this.particles[i];
-      if (i >= activeParticles) {
-        p.gfx.visible = false;
-        continue;
-      }
-      p.gfx.visible = true;
-      p.x += p.vx * dtSec;
-      p.y += p.vy * dtSec;
-      if (p.y < -20) p.y = 1940;
-      if (p.x < -20) p.x = 1100;
-      if (p.x > 1100) p.x = -20;
-
-      p.gfx.x = p.x;
-      p.gfx.y = p.y;
-      p.gfx.scale.set(p.scale * (0.85 + 0.25 * Math.sin(this.animTime * 5 + p.phase)));
-      p.gfx.tint = i % 2 === 0 ? primaryColor : secondaryColor;
-      p.gfx.alpha = 0.75 * intensity;
-    }
+    this.time += dtSec;
+    const { radius, count } = TIERS[sp.request.tier];
+    const { tint } = giftStyle(sp.request.giftKey, sp.request.giftDisplayName);
+    this.alpha = Math.max(0, Math.min(1, (snapshot.now - sp.startedAt) / 400, (sp.endsAt - snapshot.now) / 600));
+    this.position.set(dragon.x, dragon.y - 30);
+    this.halo.clear()
+      .circle(0, 0, radius).fill({ color: tint, alpha: 0.12 })
+      .circle(0, 0, radius * 0.62).fill({ color: tint, alpha: 0.14 })
+      .ellipse(0, 55, radius * 0.8, radius * 0.2).stroke({ color: tint, width: 5, alpha: 0.75 });
+    this.particles.forEach((dot, i) => {
+      dot.visible = !this.reduced && i < count;
+      if (!dot.visible) return;
+      const angle = i * 2.4 + this.time * 0.7;
+      const reach = radius * (0.65 + (i % 4) * 0.12);
+      dot.position.set(Math.cos(angle) * reach, Math.sin(angle) * reach * 0.65);
+      dot.tint = tint;
+      dot.alpha = 0.7;
+    });
   }
 }

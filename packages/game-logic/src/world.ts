@@ -23,8 +23,8 @@ import { SystemClock } from "@dragonverse/shared";
 import { clampPointToRect, getCombinedPlayableBounds } from "@dragonverse/layout";
 import { matchCommand, sanitizeDisplayName } from "@dragonverse/moderation";
 
-const personalKeys = new Set(["rose", "finger_heart", "perfume", "doughnut", "hand_heart"]);
-const isPersonal = (r: GiftSpotlightRequest) => personalKeys.has(r.giftKey);
+export const PERSONAL_GIFT_KEYS: ReadonlySet<string> = new Set(["rose", "finger_heart", "perfume", "doughnut", "hand_heart"]);
+const isPersonal = (r: GiftSpotlightRequest) => PERSONAL_GIFT_KEYS.has(r.giftKey);
 const PERSONAL_LIMIT = 100;
 
 const SPECIES_LIST: DragonSpecies[] = ["fire", "ice", "forest"];
@@ -111,6 +111,8 @@ export class DragonWorld {
   private activeSpotlight: ActiveSpotlight | null = null;
   private personalQueue: GiftSpotlightRequest[] = [];
   private personalGifts: PersonalGift[] = [];
+  private owedPersonal = false;
+  private warnedGifts = new Set<string>();
   private garden = { flowers: 0, butterfliesUntil: 0 };
   private spotlightQueue: GiftSpotlightRequest[] = [];
   private unknownGiftLog: Array<{ giftName: string; coins: number; ts: number }> = [];
@@ -254,12 +256,17 @@ export class DragonWorld {
     }
     for (const req of data.queue) this.ledger.transition(req, "queued");
     for (const req of data.personalQueue ?? []) this.ledger.transition(req, "queued");
-    for (const item of data.personalGifts ?? []) this.ledger.transition(item.request, "playing");
+    // Older saves could hold several scenes at once: keep at most one and requeue the rest.
+    const scenes = data.personalGifts ?? [];
+    const keep = data.active ? [] : scenes.slice(0, 1);
+    const requeued = scenes.slice(keep.length).flatMap(g => [g.request, ...(g.also ?? [])]);
+    for (const req of requeued) this.ledger.transition(req, "queued");
+    for (const g of keep) for (const req of [g.request, ...(g.also ?? [])]) this.ledger.transition(req, "playing");
     if (data.active) this.ledger.transition(data.active.request, "playing");
     this.pending = data.pending;
     this.spotlightQueue = data.queue.filter(r => !isPersonal(r));
-    this.personalQueue = data.personalQueue ?? data.queue.filter(isPersonal);
-    this.personalGifts = data.personalGifts ?? [];
+    this.personalQueue = [...requeued, ...(data.personalQueue ?? data.queue.filter(isPersonal))];
+    this.personalGifts = keep;
     this.garden = data.garden ?? { flowers: 0, butterfliesUntil: 0 };
     this.activeSpotlight = data.active;
     this.spotlightEnabled = data.enabled;
@@ -284,7 +291,7 @@ export class DragonWorld {
   public setSpotlightEnabled(enabled: boolean): void {
     this.spotlightEnabled = enabled;
     if (!enabled) {
-      for (const item of this.personalGifts) this.ledger.transition(item.request, "missed");
+      for (const g of this.personalGifts) for (const req of [g.request, ...(g.also ?? [])]) this.ledger.transition(req, "missed");
       this.personalGifts = [];
       for (const item of this.personalQueue) this.ledger.transition(item, "missed");
       this.personalQueue = [];
@@ -418,6 +425,10 @@ export class DragonWorld {
     const isUnknown = mapping === null;
 
     if (isUnknown) {
+      if (!this.warnedGifts.has(event.giftName) && this.warnedGifts.size < 200) {
+        this.warnedGifts.add(event.giftName);
+        console.warn(`[gift] chưa có mapping "${event.giftName}" (coins=${event.coins}, event=${event.eventId}); dùng fallback`);
+      }
       this.unknownGiftLog.unshift({
         giftName: event.giftName,
         coins: event.coins,
@@ -872,39 +883,45 @@ export class DragonWorld {
   private updatePersonal(now: number) {
     for (const item of this.personalGifts) {
       if (now >= item.endsAt) {
-        this.ledger.transition(item.request, "completed");
+        for (const req of [item.request, ...(item.also ?? [])]) this.ledger.transition(req, "completed");
         this.lodDirty = true;
       }
     }
     this.personalGifts = this.personalGifts.filter(item => now < item.endsAt);
-    const big = this.activeSpotlight;
-    // Let the video finish, then use its remaining caption time for a batch.
-    if (!this.spotlightEnabled || (big?.request.videoUrl && now < big.startedAt + 7000) ||
-        (!big && this.spotlightQueue.length)) return;
-    // Choose once per batch so simultaneous arrivals leave together.
-    const rush = this.personalQueue.length >= 10;
-    while (this.personalGifts.length < 5) {
-      const index = this.personalQueue.findIndex(r =>
-        !this.personalGifts.some(g => g.request.playerId === r.playerId));
+    // One presentation at a time. Stage gifts go first, then one personal scene gets a turn.
+    if (!this.spotlightEnabled || this.personalGifts.length || this.activeSpotlight ||
+        (this.spotlightQueue.length && !this.owedPersonal) || !this.personalQueue.length) return;
+    // A backlog shares one short thank-you scene instead of adding more scenes.
+    const rush = this.personalQueue.length >= 5;
+    const batch = [this.personalQueue.shift()!];
+    while (rush && batch.length < 5) {
+      const index = this.personalQueue.findIndex(r => !batch.some(b => b.playerId === r.playerId));
       if (index < 0) break;
-      const request = this.personalQueue.splice(index, 1)[0];
+      batch.push(this.personalQueue.splice(index, 1)[0]);
+    }
+    let leadVariant = 0;
+    for (const [i, request] of batch.entries()) {
       const d = this.dragons.get(request.playerId);
       const rose = request.giftKey === "rose";
       const variant = rose ? (d?.rosePose ?? 0) % 8 : (d?.celebrations ?? 0) % 3;
+      if (i === 0) leadVariant = variant;
       if (d && !request.replay) {
         d.celebrations = ((d.celebrations ?? 0) + 1) % 3;
         if (rose) d.rosePose = (variant + 1) % 8;
-        if (request.giftKey === "rose") d.flowerUntil = now + 60000;
+        if (rose) d.flowerUntil = now + 60000;
         this.changed.add(d.playerId);
       }
-      this.personalGifts.push({request, variant, startedAt: now, endsAt: now + (rush ? 2400 : request.spotlightSeconds * 1000)});
       this.ledger.transition(request, "playing");
-      this.lodDirty = true;
     }
+    const [request, ...also] = batch;
+    this.personalGifts = [{ request, variant: leadVariant, startedAt: now,
+      endsAt: now + (rush ? 2400 : request.spotlightSeconds * 1000), ...(also.length ? { also } : {}) }];
+    this.owedPersonal = false;
+    this.lodDirty = true;
   }
 
   private updateSpotlight(now: number): void {
-    if (!this.activeSpotlight && this.personalGifts.length) return;
+    if (!this.activeSpotlight && (this.personalGifts.length || (this.owedPersonal && this.personalQueue.length))) return;
     if (!this.activeSpotlight && this.spotlightQueue.length > 0 && this.spotlightEnabled) {
       // Age out of tier priority so a stream of high-tier gifts cannot starve older entries.
       let index = 0;
@@ -920,6 +937,7 @@ export class DragonWorld {
       const returnY = dragon ? dragon.y : this.layoutConfig.anchors.hatchPoint.y + 80;
       const totalMs = next.spotlightSeconds * 1000;
 
+      this.owedPersonal = true;
       this.activeSpotlight = {
         request: next,
         phase: "entering",

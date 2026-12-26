@@ -86,7 +86,7 @@ function frame() {
   if (snap.activeSpotlight) {
     snap.activeSpotlight = { ...snap.activeSpotlight, request: { ...snap.activeSpotlight.request, sourceIds: undefined } };
   }
-  snap.personalGifts = snap.personalGifts.map(g => ({ ...g, request: {...g.request, sourceIds: undefined} }));
+  snap.personalGifts = snap.personalGifts.map(g => ({ ...g, request: {...g.request, sourceIds: undefined}, also: g.also?.map(r => ({...r, sourceIds: undefined})) }));
   const waitingNames = snap.personalQueue.map(r => r.senderDisplayName);
   snap.personalQueue = [];
   snap.spotlightQueue = snap.spotlightQueue.map(r => ({ ...r, sourceIds: undefined }));

@@ -139,7 +139,10 @@ describe("Regression tests for LIVE moderation", () => {
     expect(world.getSnapshot().stats.giftsProcessed).toBe(12);
     expect(world.getSnapshot().personalGifts).toHaveLength(0);
     advance(7000);
-    expect(world.getSnapshot().personalGifts).toHaveLength(5);
+    expect(world.getSnapshot().personalGifts).toHaveLength(0); // the stage gift is still playing
+    advance(5100);
+    expect(world.getSnapshot().personalGifts).toHaveLength(1);
+    expect(world.getSnapshot().personalGifts[0].also).toHaveLength(4);
     expect(world.getSnapshot().personalQueue).toHaveLength(6);
     advance(12500);
     expect(world.history.filter(r=>r.playback==="completed")).toHaveLength(12);
@@ -301,7 +304,8 @@ it("finishes a burst of 100 Roses within 51 seconds while keeping every receipt"
   const {world,gift,advance}=setup();
   for(let i=0;i<100;i++) world.handleEvent(gift("crowd"+i));
   advance(50);
-  expect(world.getSnapshot().personalGifts).toHaveLength(5);
+  expect(world.getSnapshot().personalGifts).toHaveLength(1);
+  expect(world.getSnapshot().personalGifts[0].also).toHaveLength(4);
   advance(50950);
   expect(world.history.filter(r=>r.playback==="completed")).toHaveLength(100);
   expect(world.getSnapshot().garden.flowers).toBe(100);
@@ -329,4 +333,28 @@ it("remembers both free and gifted flowers on recall across saves",()=>{
   next.world.restoreState(world.saveState());
   next.chat("tiktok:a");
   expect(next.world.getSnapshot().feedbacks.some(f=>f.text.includes("3 hoa"))).toBe(true);
+});
+
+it("never runs a personal scene together with a stage spotlight, and alternates turns", () => {
+  const {world,gift,advance}=setup();
+  world.handleEvent(gift("big",6369)); advance(50);
+  world.handleEvent(gift("small")); world.handleEvent(gift("big2",6369));
+  for (let i=0;i<600;i++) {
+    advance(50);
+    const s=world.getSnapshot();
+    expect(s.personalGifts.length + (s.activeSpotlight ? 1 : 0)).toBeLessThanOrEqual(1);
+  }
+  const order=world.history.filter(r=>r.playback==="completed");
+  expect(order).toHaveLength(3);
+});
+
+it("requeues extra scenes from an older save without losing them", () => {
+  const first=setup();
+  first.world.handleEvent(first.gift("a")); first.world.handleEvent(first.gift("b")); first.advance(50);
+  const saved=structuredClone(first.world.saveState());
+  const extra=saved.personalQueue!.shift()!;
+  saved.personalGifts!.push({request:extra,variant:0,startedAt:saved.personalGifts![0].startedAt,endsAt:saved.personalGifts![0].endsAt});
+  const next=setup(); next.world.restoreState(saved);
+  expect(next.world.getSnapshot().personalGifts).toHaveLength(1);
+  expect(next.world.getSnapshot().personalQueue.map(r=>r.eventId)).toEqual([extra.eventId]);
 });

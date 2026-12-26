@@ -9,6 +9,7 @@ import {
   clampPointToRect,
   getCombinedPlayableBounds,
 } from "@dragonverse/layout";
+import { clipText } from "./giftPresentation.js";
 
 interface NameplateEntry {
   container: Container;
@@ -184,7 +185,7 @@ export class HudLayer extends Container {
       this.spotlightGiftText,
       this.spotlightRewardText
     );
-    this.spotlightCard.x = 120;
+    this.spotlightCard.x = 105;
     this.spotlightCard.y = 456;
     this.spotlightCard.visible = false;
 
@@ -248,7 +249,7 @@ export class HudLayer extends Container {
     }
 
     const boss = snapshot.boss;
-    this.bossFace.visible = Boolean(boss?.hp && snapshot.phase.id === "boss" && !snapshot.activeSpotlight);
+    this.bossFace.visible = Boolean(boss?.hp && snapshot.phase.id === "boss");
     if (boss) {
       this.bossFace.y = 570 + Math.sin(snapshot.now / 320) * 9;
       if (snapshot.phase.id === "boss" && boss.hp > 0) {
@@ -282,8 +283,10 @@ export class HudLayer extends Container {
     const remaining = Math.max(0, sp.endsAt - snapshot.now);
     const remainRatio = remaining / total;
 
-    // Gentle non-flashing vignette over background
-    this.spotlightDimmer.rect(0, 0, 1080, 1920).fill({ color: 0x090d24, alpha: 0.28 });
+    // While the boss is up, keep the card and queue pill below it.
+    const bossUp = snapshot.phase.id === "boss" && Boolean(snapshot.boss?.hp);
+    this.spotlightCard.y = bossUp ? 1104 : 456;
+    this.queuePill.y = bossUp ? 1046 : 588;
 
     const tierColor =
       req.tier === "D"
@@ -308,31 +311,21 @@ export class HudLayer extends Container {
       .roundRect(12, cardH - 12, Math.max(12, (cardW - 24) * remainRatio), 6, 3)
       .fill(tierColor);
 
-    const safeSender =
-      req.senderDisplayName.length > 18
-        ? `${req.senderDisplayName.slice(0, 17)}…`
-        : req.senderDisplayName;
-    this.spotlightSenderText.text = `🌟 ${safeSender}  [BẬC ${req.tier}]`;
-
-    const coinNote = req.coinValue ? ` (${req.coinValue} Xu)` : "";
-    this.spotlightGiftText.text = `Tặng ${req.giftDisplayName} x${req.giftCount}${coinNote} • +${req.personalXp} XP`;
-
+    this.spotlightSenderText.text = `🌟 ${clipText(req.senderDisplayName, 18)}`;
+    this.spotlightGiftText.text = `${req.giftDisplayName} × ${req.giftCount}`;
     if (req.replay) {
-      this.spotlightGiftText.text = req.giftDisplayName + " × " + req.giftCount;
-      this.spotlightRewardText.text = "Chiếu lại hiệu ứng · Đã ghi nhận quà trước đó";
+      this.spotlightRewardText.text = "Chiếu lại · Đã ghi nhận quà trước đó";
     } else if (req.unlockLabel) {
-      if (req.alreadyOwnedUnlock) {
-        this.spotlightRewardText.text = `✅ Đã sở hữu: ${req.unlockLabel} • Còn ${Math.ceil(remaining / 1000)}s`;
-      } else {
-        const durLabel = req.unlockPermanent
-          ? "Vĩnh viễn"
-          : `Thời hạn ${req.unlockDurationSec ?? 120}s`;
-        this.spotlightRewardText.text = `✨ Mở khóa: ${req.unlockLabel} (${durLabel})`;
-      }
-    } else if (req.isUnknownGift) {
-      this.spotlightRewardText.text = `💝 Cảm ơn quà tặng! (Chưa map • ${Math.ceil(remaining / 1000)}s)`;
+      const duration = req.unlockPermanent ? "Vĩnh viễn" : `${req.unlockDurationSec ?? 120}s`;
+      this.spotlightRewardText.text = req.alreadyOwnedUnlock
+        ? `✅ Đã sở hữu: ${req.unlockLabel}`
+        : `✨ Mở khóa: ${req.unlockLabel} (${duration})`;
     } else {
-      this.spotlightRewardText.text = `🎭 Trình diễn sân khấu riêng • Còn ${Math.ceil(remaining / 1000)}s`;
+      this.spotlightRewardText.text = req.isUnknownGift ? "💝 Cảm ơn quà tặng!" : `+${req.personalXp} XP`;
+    }
+    for (const text of [this.spotlightSenderText, this.spotlightGiftText, this.spotlightRewardText]) {
+      text.scale.set(1);
+      if (text.width > cardW - 40) text.scale.set((cardW - 40) / text.width);
     }
 
     // Up Next Queue Pill
@@ -340,7 +333,7 @@ export class HudLayer extends Container {
       this.queuePill.visible = true;
       const previewNames = snapshot.spotlightQueue
         .slice(0, 3)
-        .map((q) => q.senderDisplayName)
+        .map((q) => clipText(q.senderDisplayName, 10))
         .join(", ");
       this.queuePillText.text = `⏳ Sắp lên (${snapshot.spotlightQueue.length}): ${previewNames}`;
       this.queuePillBg.clear();
